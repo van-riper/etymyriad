@@ -299,8 +299,10 @@
             <abbr
               title={edge.srcSectionUnstated
                 ? `${label.full}; source etymology not stated`
-                : label.full}>{label.abbr}</abbr
+                : label.full}
             >
+              {label.abbr}
+            </abbr>
           </div>
         </foreignObject>
       {/if}
@@ -366,8 +368,10 @@
           x={entry.x}
           y={entry.y}
           text-anchor="middle"
-          dominant-baseline="middle">{entry.label}</text
+          dominant-baseline="middle"
         >
+          {entry.label}
+        </text>
       </g>
     {/each}
   </g>

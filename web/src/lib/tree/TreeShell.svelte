@@ -298,9 +298,9 @@
                 type="button"
                 onclick={() => onpickcandidate?.(candidate.section)}
               >
-                {#if candidate.partOfSpeech}<span class="candidate-pos"
-                    >{candidate.partOfSpeech}</span
-                  >{/if}
+                {#if candidate.partOfSpeech}<span class="candidate-pos">
+                    {candidate.partOfSpeech}
+                  </span>{/if}
                 {candidate.gloss ?? '(no gloss)'}
               </button>
             </li>
@@ -324,9 +324,9 @@
         <ul class="detail-senses">
           {#each focusDetail.senses as sense, index (index)}
             <li>
-              {#if sense.partOfSpeech}<span class="detail-pos"
-                  >{sense.partOfSpeech}</span
-                >{/if}
+              {#if sense.partOfSpeech}<span class="detail-pos">
+                  {sense.partOfSpeech}
+                </span>{/if}
               {sense.gloss ?? ''}
             </li>
           {/each}
