@@ -2,9 +2,28 @@ import { sveltekit } from '@sveltejs/kit/vite';
 import svelteKitConfig from './sveltekit.config.js';
 import { svelteTesting } from '@testing-library/svelte/vite';
 import { defaultExclude, defineConfig } from 'vitest/config';
+import { builtinModules } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import type { Plugin } from 'vite';
+
+const postgresNodeEntry = fileURLToPath(
+  new URL('./node_modules/postgres/src/index.js', import.meta.url),
+);
+
+// Dev and vitest run in Node but resolve with the adapter's workerd
+// conditions and builtins, which pick postgres's cloudflare:sockets
+// build and reject its bare Node imports.
+const postgresInNode: Plugin = {
+  name: 'postgres-in-node',
+  apply: 'serve',
+  enforce: 'pre',
+  configEnvironment: (name) =>
+    name === 'ssr' ? { resolve: { builtins: [...builtinModules] } } : undefined,
+  resolveId: (id) => (id === 'postgres' ? postgresNodeEntry : null),
+};
 
 export default defineConfig({
-  plugins: [sveltekit(svelteKitConfig)],
+  plugins: [postgresInNode, sveltekit(svelteKitConfig)],
   test: {
     projects: [
       {
