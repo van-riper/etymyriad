@@ -51,9 +51,9 @@ export default defineConfig({
           name: 'db',
           environment: 'node',
           include: ['src/**/*.db.test.ts'],
-          // Real Postgres queries against the multi-million-row local
-          // dataset (e.g. randomTerm's full-table scan) can run past
-          // vitest's 5s default under concurrent test load.
+          // Each test seeds and deletes its own rows in the
+          // multi-million-row local dataset, which takes over a second
+          // and can near vitest's 5s default under concurrent load.
           testTimeout: 15000,
         },
       },
