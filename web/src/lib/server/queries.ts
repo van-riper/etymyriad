@@ -468,14 +468,13 @@ async function fetchNodes(
   });
 }
 
-// Probes pickable_term's id range at a random point instead of
-// ORDER BY random(), which full-scans. The language filter is
-// repeated rather than shared in a CTE, which Postgres materializes
-// and scans whole. Restricted to langCode when given, otherwise any
-// language.
-// shortcut: pickable_term ids have gaps (about 1.6M of 8.3M term ids),
-// so a term after a gap is likelier to win; precompute a uniform
-// sampler if that skew ever matters.
+// Draws a uniform random pick_rank and fetches that exact row, instead
+// of ORDER BY random(), which full-scans. Ranks have no gaps and each
+// language's ranks are contiguous, so every pickable term in range is
+// equally likely. Restricted to langCode when given, otherwise any
+// language. A language's ranks follow term_id, so its bounds come from
+// pickable_term_language_idx alone; LEAST guards a draw that rounds up
+// to the top of the range.
 export async function randomTerm(langCode?: string): Promise<{
   langCode: string;
   headword: string;
@@ -483,23 +482,28 @@ export async function randomTerm(langCode?: string): Promise<{
   const sql = await getSql();
   const lang = langCode ?? null;
   const rows = (await sql`
-    WITH bounds AS (
-      SELECT min(term_id) AS lo, max(term_id) AS hi FROM pickable_term
-      WHERE ${lang}::text IS NULL
-         OR language_id = (SELECT id FROM language WHERE code = ${lang})
+    WITH chosen AS (SELECT id FROM language WHERE code = ${lang}),
+    bounds AS (
+      SELECT
+        CASE WHEN ${lang}::text IS NULL
+          THEN (SELECT min(pick_rank) FROM pickable_term)
+          ELSE (SELECT pick_rank FROM pickable_term
+                WHERE language_id = (SELECT id FROM chosen)
+                ORDER BY term_id LIMIT 1)
+        END AS lo,
+        CASE WHEN ${lang}::text IS NULL
+          THEN (SELECT max(pick_rank) FROM pickable_term)
+          ELSE (SELECT pick_rank FROM pickable_term
+                WHERE language_id = (SELECT id FROM chosen)
+                ORDER BY term_id DESC LIMIT 1)
+        END AS hi
     )
     SELECT l.code AS lang_code, t.headword
-    FROM bounds,
-    LATERAL (
-      SELECT term_id, language_id FROM pickable_term
-      WHERE (${lang}::text IS NULL
-             OR language_id = (SELECT id FROM language WHERE code = ${lang}))
-        AND term_id >= bounds.lo
-        + floor(${Math.random()}::float8 * (bounds.hi - bounds.lo + 1))::int
-      ORDER BY term_id LIMIT 1
-    ) AS pick
-    JOIN term t ON t.id = pick.term_id
-    JOIN language l ON l.id = pick.language_id
+    FROM bounds
+    JOIN pickable_term p ON p.pick_rank = LEAST(bounds.hi, bounds.lo
+      + floor(${Math.random()}::float8 * (bounds.hi - bounds.lo + 1))::int)
+    JOIN term t ON t.id = p.term_id
+    JOIN language l ON l.id = p.language_id
   `) as Array<{ lang_code: string; headword: string }>;
   return rows.length
     ? { langCode: rows[0].lang_code, headword: rows[0].headword }

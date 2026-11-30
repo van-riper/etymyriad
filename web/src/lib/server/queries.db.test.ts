@@ -262,6 +262,35 @@ describe('randomTerm', () => {
     });
   });
 
+  it('gives a term after an id gap no larger share', async () => {
+    await withLanguage(FIXTURE_LANG, async (sql, langId) => {
+      const first = await insertTerm(sql, langId, 'first');
+      for (let i = 0; i < 48; i++) {
+        await insertTerm(sql, langId, 'unpickable' + i);
+      }
+      const last = await insertTerm(sql, langId, 'last');
+      await sql`
+        INSERT INTO pickable_term (term_id, language_id, pick_rank)
+        SELECT id, ${langId},
+               (SELECT coalesce(max(pick_rank), 0) FROM pickable_term)
+               + row_number() OVER (ORDER BY id)
+        FROM term WHERE id IN (${first}, ${last})`;
+      const spy = vi.spyOn(Math, 'random');
+      try {
+        const cases: Array<[number, string]> = [
+          [0.25, 'first'],
+          [0.75, 'last'],
+        ];
+        for (const [value, headword] of cases) {
+          spy.mockReturnValueOnce(value);
+          expect((await randomTerm(FIXTURE_LANG))?.headword).toBe(headword);
+        }
+      } finally {
+        spy.mockRestore();
+      }
+    });
+  });
+
   it('returns null for a language with no pickable term', async () => {
     expect(await randomTerm('zzznotalang')).toBeNull();
   });
