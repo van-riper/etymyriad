@@ -64,6 +64,34 @@ def test_pickable_terms_skip_redlinks_and_mention_only_terms(
     assert rows == [("aqua",)]
 
 
+def test_pick_ranks_count_up_by_language_then_term_id(db_url: str) -> None:
+    """Ranks run 1..N in (language, term id) order, skipping no number.
+
+    Redlinks take term ids but are never pickable, so they leave gaps
+    in term ids that the ranks must not copy.
+    """
+    edges = [
+        EtymEdge(
+            Term("la", f"{source}{index}", senses=senses),
+            Term("en", f"word{index}", senses=(Sense("noun", "x"),)),
+            RelType.BORROWED,
+            anchor="etymology_templates:0:bor",
+        )
+        for index in range(3)
+        for source, senses in (("real", (Sense("noun", "x"),)), ("red", ()))
+    ]
+    load_edges(db_url, edges, dump_date="2026-09-02")
+    with psycopg.connect(db_url) as conn:
+        rows = conn.execute(
+            """
+            SELECT pick_rank,
+                   row_number() OVER (ORDER BY language_id, term_id)
+            FROM pickable_term ORDER BY pick_rank
+            """
+        ).fetchall()
+    assert rows == [(rank, rank) for rank in range(1, 7)]
+
+
 def test_unknown_language_share_gate() -> None:
     """More than 0.1% unknown-language edges refuses the load."""
     _check_unknown_languages_or_raise(MergeCounts(10_000, 10))

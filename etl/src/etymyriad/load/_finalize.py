@@ -25,8 +25,9 @@ _BUILD_INDEXES_SQL = f"""
 """
 
 _FILL_PICKABLE_TERMS_SQL = """
-    INSERT INTO pickable_term (term_id, language_id)
-    SELECT term.id, term.language_id
+    INSERT INTO pickable_term (term_id, language_id, pick_rank)
+    SELECT term.id, term.language_id,
+           row_number() OVER (ORDER BY term.language_id, term.id)
     FROM term
     WHERE EXISTS (SELECT 1 FROM sense WHERE sense.term_id = term.id)
       AND term.id IN (
@@ -35,7 +36,7 @@ _FILL_PICKABLE_TERMS_SQL = """
           SELECT dst_term_id FROM edge WHERE rel_type <> 'mention'
       );
     CREATE INDEX pickable_term_language_idx
-        ON pickable_term (language_id, term_id);
+        ON pickable_term (language_id, term_id) INCLUDE (pick_rank);
 """
 
 

@@ -70,8 +70,11 @@ async function withBankFixture(
         (${id('money')}, ${id('bank')}, 2, 'borrowed',
          'etymology_templates:0:bor')`;
     await sql`
-      INSERT INTO pickable_term (term_id, language_id)
-      SELECT id, ${langId} FROM term WHERE language_id = ${langId}`;
+      INSERT INTO pickable_term (term_id, language_id, pick_rank)
+      SELECT id, ${langId},
+             (SELECT coalesce(max(pick_rank), 0) FROM pickable_term)
+             + row_number() OVER (ORDER BY id)
+      FROM term WHERE language_id = ${langId}`;
     await body(sql, id);
   });
 }

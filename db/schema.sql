@@ -111,13 +111,19 @@ CREATE INDEX edge_dst_idx ON edge (dst_term_id, dst_section);
 
 -- Terms the random-word button may land on: a real entry with at least
 -- one non-mention edge. Built once per load, after the edges.
+-- pick_rank numbers the rows 1..N in (language_id, term_id) order with
+-- no gaps, so a uniform random rank is a uniform random term, and each
+-- language's ranks form one contiguous range.
 CREATE TABLE pickable_term (
     term_id     INTEGER PRIMARY KEY REFERENCES term (id),
-    language_id SMALLINT NOT NULL REFERENCES language (id)
+    language_id SMALLINT NOT NULL REFERENCES language (id),
+    pick_rank   INTEGER NOT NULL UNIQUE
 );
 
+-- Ranks follow term_id within a language, so a language's first and
+-- last rank come from this index alone.
 CREATE INDEX pickable_term_language_idx
-    ON pickable_term (language_id, term_id);
+    ON pickable_term (language_id, term_id) INCLUDE (pick_rank);
 
 -- The one place the citation format lives. to_char, not a cast, so the
 -- session's DateStyle can't change it. An anchor's template index counts
