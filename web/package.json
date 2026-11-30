@@ -69,5 +69,10 @@
     "d3-zoom": "^3.0.0",
     "postgres": "^4.1.0",
     "svelte-sonner": "^1.2.1"
+  },
+  "overrides": {
+    "runed": {
+      "@sveltejs/kit": "$@sveltejs/kit"
+    }
   }
 }
