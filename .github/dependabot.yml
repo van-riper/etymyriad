@@ -28,6 +28,9 @@ updates:
       # 2.20.0 and later leave the legend popover in the DOM once closed.
       - dependency-name: bits-ui
         update-types: ["version-update:semver-minor"]
+      # CI and Workers run Node 22; newer types describe APIs it lacks.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     commit-message:
       prefix: chore
       include: scope
