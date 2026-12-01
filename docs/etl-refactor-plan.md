@@ -44,8 +44,8 @@ pipeline to reach one branch because the logic sits in the wrong module.
 | Verdict | Functions | Meaning                                      |
 | ------- | --------- | -------------------------------------------- |
 | KEEP    | 158       | core contract, or the only check on a branch |
-| MERGE   | 214       | same branch as others; folds into ~66 tables |
-| CUT     | 73        | redundant, restates a constant, tests a lib  |
+| MERGE   | 217       | same branch as others; folds into ~66 tables |
+| CUT     | 70        | redundant, restates a constant, tests a lib  |
 | MOVE    | 14        | right check, wrong level or file             |
 
 These counts cover all 459 test functions on `main` after `d82ecbf`.
@@ -646,14 +646,33 @@ Phase 2:
 - `_format_size` in GiB
 - the unmapped log's `{{ety}}` stringified copy and inline keywords
 - `_lemma_page` for an unregistered language
-- a `{{ja-compound}}` piece with no term (`_edges.py` line 875)
-- an ltc term with no template after it, the `not following` side of
-  `_with_ltc_l_term` (found by reading, not by a branch trace)
-- a ko syllable sense with no glosses (`_sections.py` line 62)
-- `stg_term_key` naming no redirect when rows name different targets
-  (SQL, so coverage can't see it)
-- the `stg_reading_section` index, as a row of
-  `test_section_picks_are_indexed_on_their_join_keys`
+
+Step 0 found four more. For each, breaking the code fails no test,
+and the counts come from the filtered 2026-10-01 dump. Each row must
+land before Phase 3 moves the code it guards.
+
+- An ltc `-` term with no template after it (261 entries, such as ja
+  底, 文, and 井). Without the `not following` guard in
+  `_with_ltc_l_term`, `normalize` raises IndexError. Add a row to the
+  ltc-l fill table.
+- zh soft-redirect pages whose entries name different targets (83
+  pages, such as 儿 naming both 人 and 兒). `stg_term_key` names no
+  target for them. With a plain `min()`, 儿 would fold into 人. It is
+  SQL, so coverage can't see it. Add a row to the soft redirect alias
+  table.
+- A ko syllable sense with no glosses (6 entries, such as ko 평, 궐,
+  and 능). Without the guard in `_hanja_readings`, `glosses[-1]`
+  raises IndexError. Add a row to the Hanja readings table.
+- The `stg_reading_section` index. The full-dump merge stalls without
+  it, and no small test notices. Add the table to the `IN` list and
+  expected rows of `test_section_picks_are_indexed_on_their_join_keys`.
+  This needs no fold, so it can ship at any time.
+
+The `_has_term` guard in `_edges_from_ja_compound` (`_edges.py` line
+875) is also unchecked, and it is redundant: `_referenced_terms`
+already drops `""` and `"-"`. It changes the result only for an empty
+piece with a `linkto`, and none of the dump's 21 empty pieces has one.
+Step 9 deletes it rather than testing it.
 
 ## Part 3: keeping the structure
 
@@ -899,13 +918,15 @@ corrupt each other's data.
 
 No source logic changes in this phase.
 
-1. Delete the 73 CUT tests, one commit per package. The `test_edges.py`
+1. Delete the 70 CUT tests, one commit per package. The `test_edges.py`
    commit adds the `:root` row to the existing
-   `test_etymon_keyword_maps_to_its_relation`.
+   `test_etymon_keyword_maps_to_its_relation`. The `languages/` commit
+   turns `test_middle_korean_titles_drop_tone_marks` into an okm row of
+   `test_stub_folds_into_the_real_twin_its_page_title_names`.
 2. Delete the dead code from P6 and the 6 unused fixtures. The
    `REL_TYPE_LABELS` part waits on its open decision.
 
-Expected result: about 386 functions, coverage unchanged, and every
+Expected result: about 389 functions, coverage unchanged, and every
 check in "Checks that must not lapse" still asserted somewhere.
 
 ### Phase 2: fold tests into tables
@@ -947,7 +968,8 @@ replaces.
    table in a `test_forms.py`. Language-specific tests move to
    `tests/normalize/scripts/`. Add the Hanja `load_edges` test and the
    pointer comments. Gate the merge's Hanja joins on `alt_form`, test
-   first (P8).
+   first (P8). Delete the unused `_has_term` guard in
+   `_edges_from_ja_compound` (see "Gaps nothing checks today").
 10. Switch `test_merge.py` from its private `_merge` harness to
     `load_edges` plus queries on `public`. Three tests are exceptions.
     The unknown-language test asserts the gate's error instead.
@@ -994,7 +1016,7 @@ update instead of five tests.
 | Where the ETL structure rules live          | `etl/CLAUDE.md`       |
 | Enforce the rules with structure checks     | yes, 5 AST checks     |
 
-## Appendix A: CUT list (73)
+## Appendix A: CUT list (70)
 
 `tests/normalize/test_edges.py` (17):
 
@@ -1081,21 +1103,18 @@ Other top-level files (8):
 Total: 17 + 9 + 8 + 7 + 12 + 2 + 9 = 64. Full-dump-scope deleted
 `test_scope_follows_scope_families`, so 63 of them remain.
 
-Step 0 adds 10 from the tests sorted in Appendix F:
+Step 0 adds 7 from the tests sorted in Appendix F:
 
 - `test_edges.py`: `test_ko_etym_native_and_inh_of_one_form_name_one_edge`,
   `test_aii_root_links_the_root_in_assyrian_neo_aramaic`,
-  `test_root_category_covers_maltese_and_syriac`,
-  `test_navajo_root_category_strips_the_gloss`,
   `test_sanskrit_prefixed_and_bare_roots_both_link`
 - `test_merge.py::test_src_cited_edge_keeps_its_flag`
 - `test_nodes.py::test_soft_redirect_page_names_its_one_target`,
   `test_soft_redirect_to_several_targets_names_none`
 - `test_normalize.py::`
   `test_normalize_does_not_log_the_non_indo_european_templates`
-- `test_registry_data.py::test_middle_korean_titles_drop_tone_marks`
 
-Total on `main`: 63 + 10 = 73.
+Total on `main`: 63 + 7 = 70.
 
 Two CUTs from `f39d600` are already gone:
 `test_same_word_der_template_yields_no_self_loop_edge` and
@@ -1367,7 +1386,8 @@ Context for whoever starts the refactor:
   this plan against any `etl/` commits after `d82ecbf` first:
   `git log d82ecbf..main -- etl/`. New tests need a verdict, and line
   numbers outside P7, P8, and P10 have moved since `101d4a1`.
-- All 73 CUT tests were deselected together in step 0, on `main` at
+- The 70 CUT tests, plus three that step 0 later kept as rows, were
+  deselected together in step 0, on `main` at
   `6510ba2` (630 cases, 92 deselected). The only coverage lost is
   `_registry.py` line 216 (`get_language_set`) and `_staging.py` lines
   215 to 216 (a progress log line), as expected. If `etl/` has changed
@@ -1487,11 +1507,11 @@ Appendix B's strip rule parsing group.
 | Verdict | Count | Where                |
 | ------- | ----- | -------------------- |
 | KEEP    | 12    | below                |
-| MERGE   | 58    | below; 15 new groups |
-| CUT     | 10    | Appendix A           |
+| MERGE   | 61    | below; 15 new groups |
+| CUT     | 7     | Appendix A           |
 | MOVE    | 3     | Appendix C           |
 
-Deselecting the 10 CUTs together with Appendix A's other 63 loses only
+Deselecting these CUTs together with Appendix A's other 63 loses only
 the two spots the Handoff notes name.
 
 KEEP:
@@ -1556,7 +1576,10 @@ MERGE, `test_edges.py` (32):
   `test_sense_root_category_links_the_root`,
   `test_root_category_of_another_language_is_skipped`,
   `test_root_category_gloss_is_the_root_id`,
-  `test_root_category_outside_the_covered_languages_is_skipped`
+  `test_root_category_outside_the_covered_languages_is_skipped`,
+  `test_root_category_covers_maltese_and_syriac`,
+  `test_navajo_root_category_strips_the_gloss`. The positive row runs
+  once per language in `_ROOT_CATEGORY_PREFIXES`.
 - `{{root}}` ids, anchored on Appendix D's KEEP
   `test_root_yields_one_edge_per_listed_root`:
   `test_root_id_in_parentheses_is_the_root_id`
@@ -1582,7 +1605,8 @@ MERGE, load and normalize (14):
   `test_merge.py::`
   `test_stub_folds_into_the_real_twin_its_page_title_names`,
   `test_page_title_rule_never_merges_two_real_entries`,
-  `test_page_title_rule_spares_a_reconstruction`
+  `test_page_title_rule_spares_a_reconstruction`, and an okm row from
+  `test_registry_data.py::test_middle_korean_titles_drop_tone_marks`
 - soft redirect alias, one row per guard: `test_merge.py::`
   `test_soft_redirect_folds_into_the_real_page_it_names`,
   `test_soft_redirect_never_folds_a_real_entry`,
@@ -1630,6 +1654,7 @@ most of them ("blind"). Each must stay a row when its group folds:
 | Sino pieces         | vi pieces with no reading mode               |
 | root box            | `sense=` becomes the id (blind)              |
 | root category       | the prefix must start the name (blind)       |
+| root category       | one positive row per language prefix         |
 | Hanja form-of       | `anchor_on_src` and `senses:N:form_of`       |
 | Hanja form-of       | the full edge list, DERIVED included (blind) |
 | Hanja form-of       | `/` splits readings (blind)                  |
@@ -1638,6 +1663,7 @@ most of them ("blind"). Each must stay a row when its group folds:
 | ja-compound         | `linkto` drops its `#fragment` (blind)       |
 | stub alias          | two real entries never merge                 |
 | stub alias          | the title rule spares a reconstruction       |
+| stub alias          | okm `일〯` folds into `일`                    |
 | soft redirect alias | all three rows                               |
 | Hanja dst section   | id beats reading (`COALESCE` order)          |
 | Hanja readings      | the noun row                                 |
@@ -1658,18 +1684,32 @@ More that ride on other steps:
   full language skips its next word, so the sample row above lands
   with that move.
 - Only `test_filter_logs_the_codes_it_drops` asserts the dropped-codes
-  log text.
+  log text. Step 8 folds its two asserts into
+  `test_filter_writes_the_default_file_of_trimmed_entries`, which
+  already drops `xx-nonexistent`. A second `xx` entry there keeps the
+  per-code count.
 
-Owner calls before step 1:
+Three tests first sorted as CUT or as a doubtful MOVE were looked at
+again against the filtered 2026-10-01 dump:
 
-- `test_middle_korean_titles_drop_tone_marks` is a CUT under rule 5,
-  but it is the only check that the committed registry strips `〯`
-  for okm, which ko-etym-native's page links rely on.
+- `test_middle_korean_titles_drop_tone_marks` becomes an okm row of
+  the stub alias group. 1,423 okm citations write a tone-marked form
+  (1,233 `{{ko-etym-native}}` and 190 other okm templates), while only
+  2 of the 1,033 okm page titles carry marks. If a re-sync lost okm's
+  `strip_marks`, those citations would become redlink stubs and `load`
+  would still pass. The ru row of that test already reads the real
+  registry, so the okm row fits beside it.
 - `test_root_category_covers_maltese_and_syriac` and
-  `test_navajo_root_category_strips_the_gloss` are CUTs under rule 3.
-  Keep them as rows if the real category names are worth pinning.
-- `test_filter_logs_the_codes_it_drops` becomes a CUT if that log is
-  not a contract under rule 6.
+  `test_navajo_root_category_strips_the_gloss` become rows of the root
+  category group. `_ROOT_CATEGORY_PREFIXES` copies Wiktionary category
+  names by hand, so a typo drops every ROOT edge for that language
+  with no error. That is a mirror across artifacts, the exception rule
+  3 names. The Navajo row also covers a root that starts with a dash.
+  `test_sanskrit_prefixed_and_bare_roots_both_link` stays a CUT.
+- `test_filter_logs_the_codes_it_drops` stays a MOVE. `filter` drops
+  unknown-language entries before `load`'s unknown-language gate can
+  see them, so this WARNING is the only sign they went. That makes it
+  a contract under rule 6.
 
 By rule 8, every `test_edges.py` group above except `{{root}}` ids
 moves to `tests/normalize/scripts/` in step 9: the root groups to
