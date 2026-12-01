@@ -4,7 +4,8 @@ A review of the `etl/` package's layout and test suite, with a plan to
 restructure the first and cull the second. Reviewed at `a62787e`,
 re-checked against `f39d600` (v0.5.4, 2026-10-12), against `101d4a1`
 (v0.5.8, 2026-11-19), against `3b41fb9` (2026-11-22), and again against
-`d82ecbf` (v0.6.1, 2026-11-30). Nothing here has been done yet.
+`d82ecbf` (v0.6.1, 2026-11-30). Step 0 is done (2026-12-01). No other
+step has started.
 
 Line numbers in P7, P8, P10, and the "Re-check at `d82ecbf`" section
 are current. Elsewhere in Part 1 and in the appendices they are as of
@@ -42,26 +43,26 @@ pipeline to reach one branch because the logic sits in the wrong module.
 
 | Verdict | Functions | Meaning                                      |
 | ------- | --------- | -------------------------------------------- |
-| KEEP    | 142       | core contract, or the only check on a branch |
-| MERGE   | 150       | same branch as others; folds into ~49 tables |
-| CUT     | 64        | redundant, restates a constant, tests a lib  |
-| MOVE    | 11        | right check, wrong level or file             |
+| KEEP    | 158       | core contract, or the only check on a branch |
+| MERGE   | 214       | same branch as others; folds into ~66 tables |
+| CUT     | 73        | redundant, restates a constant, tests a lib  |
+| MOVE    | 14        | right check, wrong level or file             |
 
-These counts cover the tests sorted at `101d4a1`, less the three that
-later commits deleted. Appendix E sorts the 14 added after `3b41fb9`.
-The 83 added between `101d4a1` and `3b41fb9` still wait for step 0.
+These counts cover all 459 test functions on `main` after `d82ecbf`.
+Appendices D, E, and F sort the tests added after the first review.
 
-After the plan: about 200 test functions instead of 370, about 3.8K test
-lines instead of 7.5K, and a suite of about 8s instead of 28s.
+After the plan: about 240 test functions instead of 459, and a suite of
+about 8s instead of 29s. The first review also estimated 3.8K test lines
+instead of 7.5K; that figure dates from `101d4a1` and was not redone.
 
-Since `f39d600` the suite gained 39 functions, almost all one per bug in
-the old style: 60 docstrings in `test_edges.py` still open with "Real
-record:". The cull is chasing a moving target, so the plan now puts the
-lean-suite rules in `CLAUDE.md` before any test is cut (step 0).
+The suite kept growing one test per bug in the old style: 90 docstrings
+in `test_edges.py` open with "Real record:". To stop the pile growing
+while the cull runs, `CLAUDE.md` gained the lean-suite rules in step 0
+(`1c8126b`).
 
 Put simply, the code is cut into the right big pieces, but a few pieces
 do their neighbors' work. Many tests check the same thing in different
-words. A sixth can go now, and two fifths more fit into tables.
+words. A sixth can go now, and almost half fit into tables.
 
 ## Baseline
 
@@ -94,7 +95,6 @@ bumps. None of the plan's steps has been done.
 
 Still accurate:
 
-- Step 0 is not done. `CLAUDE.md` has no lean-suite rules.
 - All of P6 is still present. Five of the six unused fixtures have no
   reference. `absquatulate` appears in `test_edges.py`, so check it
   before deleting.
@@ -125,8 +125,8 @@ Overtaken:
 New since `3b41fb9`:
 
 - 14 test functions were added and 2 removed. Appendix E gives each new
-  one a verdict. The 83 added between `101d4a1` and `3b41fb9` still
-  have none.
+  one a verdict. Appendix F sorts the 83 added between `101d4a1` and
+  `3b41fb9`.
 - The zh Compounds list is a new language rule, split over two files:
   `_edges_from_compounds_list` in `_edges.py`, and `_redirect_end`,
   `_listed_compounds`, and the zh redirect and citation tracking in
@@ -586,8 +586,10 @@ lists every CUT test.
 
 ### Rules to keep the suite lean
 
-Add these to the TDD section of `CLAUDE.md` before the cull starts
-(step 0), so new tests stop adding to the pile:
+Step 0 added these to the TDD section of `CLAUDE.md` (`1c8126b`), lightly
+reworded, so new tests stop adding to the pile. Rule 8 there asks for a
+file per script or language, since `normalize/scripts/` arrives only in
+step 9:
 
 1. A bug fix adds a row, not a test. Add a new test function only when
    the fix adds a new branch. Name the row after the real record
@@ -628,6 +630,8 @@ since it is a short-circuit inside one `if`.
 | `redact_dsn` on a DSN with no port    | a MERGE test         | that merge   |
 | `all --force-normalize` re-parses     | a MERGE test (blind) | that merge   |
 
+Appendix F lists more such checks for the tests step 0 sorted.
+
 Each cull commit names in its body what every deleted test asserted,
 and points to the surviving test that asserts it, or adds that row in
 the same commit.
@@ -642,6 +646,14 @@ Phase 2:
 - `_format_size` in GiB
 - the unmapped log's `{{ety}}` stringified copy and inline keywords
 - `_lemma_page` for an unregistered language
+- a `{{ja-compound}}` piece with no term (`_edges.py` line 875)
+- an ltc term with no template after it, the `not following` side of
+  `_with_ltc_l_term` (found by reading, not by a branch trace)
+- a ko syllable sense with no glosses (`_sections.py` line 62)
+- `stg_term_key` naming no redirect when rows name different targets
+  (SQL, so coverage can't see it)
+- the `stg_reading_section` index, as a row of
+  `test_section_picks_are_indexed_on_their_join_keys`
 
 ## Part 3: keeping the structure
 
@@ -879,34 +891,35 @@ corrupt each other's data.
 
 ### Phase 0: freeze the target
 
-0. Classify the 83 tests added between `101d4a1` and `3b41fb9`, and
-   re-check Appendices A to E against `main` (see Handoff notes). Add the rules
-   from "Rules to keep the suite lean" to `CLAUDE.md` in their own
-   commit.
+0. Done. Appendix F sorts the 83 tests added between `101d4a1` and
+   `3b41fb9`. No `etl/` commit landed after `d82ecbf`, so Appendices A
+   to E stand. The lean-suite rules are in `CLAUDE.md` (`1c8126b`).
 
 ### Phase 1: cut and delete
 
 No source logic changes in this phase.
 
-1. Delete the 64 CUT tests, one commit per package. The `test_edges.py`
+1. Delete the 73 CUT tests, one commit per package. The `test_edges.py`
    commit adds the `:root` row to the existing
    `test_etymon_keyword_maps_to_its_relation`.
 2. Delete the dead code from P6 and the 6 unused fixtures. The
    `REL_TYPE_LABELS` part waits on its open decision.
 
-Expected result: about 306 functions, coverage unchanged, and every
+Expected result: about 386 functions, coverage unchanged, and every
 check in "Checks that must not lapse" still asserted somewhere.
 
 ### Phase 2: fold tests into tables
 
 3. Write one `entry(...)` builder for `tests/normalize/` and rewrite
-   `test_edges.py` on top of it as merge groups G1 to G9 (Appendix B).
-   The file should shrink from 2542 lines to about 1000.
-4. Fold the other merge groups. Each merge keeps its rows from "Checks
-   that must not lapse" as explicit parameters. Add the tests from
+   `test_edges.py` on top of it as merge groups G1 to G9 (Appendix B)
+   and the `test_edges.py` groups in Appendix F. The file should shrink
+   to well under half of its 3336 lines.
+4. Fold the other merge groups, including those in Appendices E and F.
+   Each merge keeps its rows from "Checks that must not lapse" and
+   Appendix F's list as explicit parameters. Add the tests from
    "Gaps nothing checks today".
 
-Expected result: about 200 functions, coverage at 98% or higher.
+Expected result: about 240 functions, coverage at 98% or higher.
 
 ### Phase 3: restructure the source
 
@@ -936,8 +949,11 @@ replaces.
    pointer comments. Gate the merge's Hanja joins on `alt_form`, test
    first (P8).
 10. Switch `test_merge.py` from its private `_merge` harness to
-    `load_edges` plus queries on `public`. The unknown-language test is
-    the exception; it asserts the gate's error instead.
+    `load_edges` plus queries on `public`. Three tests are exceptions.
+    The unknown-language test asserts the gate's error instead.
+    `test_alias_joins_match_on_the_headword` and
+    `test_section_picks_are_indexed_on_their_join_keys` read staging
+    SQL and tables that are gone once `load_edges` returns.
 11. Reorder the functions of every file by the P10 rule, and add the
     order check as the first test in `tests/test_structure.py`.
 
@@ -978,7 +994,7 @@ update instead of five tests.
 | Where the ETL structure rules live          | `etl/CLAUDE.md`       |
 | Enforce the rules with structure checks     | yes, 5 AST checks     |
 
-## Appendix A: CUT list (64)
+## Appendix A: CUT list (73)
 
 `tests/normalize/test_edges.py` (17):
 
@@ -1062,7 +1078,24 @@ Other top-level files (8):
 - `test_normalize.py::test_normalize_yields_solo_entirely_form_of_entry`
 - `test_normalize.py::test_normalize_mixed_entry_inflection_edge_keeps_its_own_key`
 
-Total: 17 + 9 + 8 + 7 + 12 + 2 + 9 = 64.
+Total: 17 + 9 + 8 + 7 + 12 + 2 + 9 = 64. Full-dump-scope deleted
+`test_scope_follows_scope_families`, so 63 of them remain.
+
+Step 0 adds 10 from the tests sorted in Appendix F:
+
+- `test_edges.py`: `test_ko_etym_native_and_inh_of_one_form_name_one_edge`,
+  `test_aii_root_links_the_root_in_assyrian_neo_aramaic`,
+  `test_root_category_covers_maltese_and_syriac`,
+  `test_navajo_root_category_strips_the_gloss`,
+  `test_sanskrit_prefixed_and_bare_roots_both_link`
+- `test_merge.py::test_src_cited_edge_keeps_its_flag`
+- `test_nodes.py::test_soft_redirect_page_names_its_one_target`,
+  `test_soft_redirect_to_several_targets_names_none`
+- `test_normalize.py::`
+  `test_normalize_does_not_log_the_non_indo_european_templates`
+- `test_registry_data.py::test_middle_korean_titles_drop_tone_marks`
+
+Total on `main`: 63 + 10 = 73.
 
 Two CUTs from `f39d600` are already gone:
 `test_same_word_der_template_yields_no_self_loop_edge` and
@@ -1071,8 +1104,8 @@ Two CUTs from `f39d600` are already gone:
 ## Appendix B: merge groups (150 tests)
 
 Each group becomes one test, usually parametrized. Tests outside
-Appendices A to C are KEEP, except the MERGE rows in Appendix E and
-the 83 tests that step 0 sorts.
+Appendices A to C are KEEP, except the MERGE rows in Appendices E and
+F.
 
 ### `tests/normalize/test_edges.py` (42)
 
@@ -1218,8 +1251,8 @@ Most of these become unit tests of the moved logic in Phase 3.
 - swap retry (needs the P7 timeout fix):
   `test_swap.py::test_swap_schemas_retries_after_a_lock_timeout`,
   `test_swap.py::test_swap_schemas_gives_up_after_three_attempts`
-- diacritic alias (add the two-twin row; full-dump-scope's three
-  page-title rule tests here wait for step 0):
+- diacritic alias (add the two-twin row; Appendix F adds the three
+  page-title rule tests, one row each):
   `test_merge.py::`
   `test_diacritic_stub_folds_into_its_unique_real_twin`,
   `test_diacritic_stub_folds_into_its_unmarked_stub_twin`,
@@ -1239,8 +1272,8 @@ Most of these become unit tests of the moved logic in Phase 3.
 - page title rule: `test_registry.py::`
   `test_strip_diacritics_follows_the_language_rule`,
   `test_strip_diacritics_without_a_rule_keeps_text`
-- strip rule parsing (full-dump-scope renamed one; its three new strip
-  rule tests wait for step 0): `test_snapshot_build.py::`
+- strip rule parsing (full-dump-scope renamed one; Appendix F adds the
+  am, aa, and syc rows): `test_snapshot_build.py::`
   `test_strip_rule_keeps_marks_and_exceptions`,
   `test_strip_rule_merges_every_script`,
   `test_strip_rule_reads_exceptions_sent_as_a_list`,
@@ -1299,7 +1332,7 @@ Most of these become unit tests of the moved logic in Phase 3.
   `test_normalize_does_not_log_an_ignored_template`,
   `test_template_with_no_ancestry_is_ignored`
 
-## Appendix C: MOVE list (11)
+## Appendix C: MOVE list (14)
 
 | Test                                             | To                    |
 | ------------------------------------------------ | --------------------- |
@@ -1314,10 +1347,15 @@ Most of these become unit tests of the moved logic in Phase 3.
 | `test_filter_writes_compact_utf8_lines`          | `test_dump.py`        |
 | `test_edge_rejects_a_same_term_edge`             | `test_alias_folded_*` |
 | `test_ignored_templates_overlap_no_mapped_*`     | `test_templates.py`   |
+| `test_crosscheck_marks_misses_on_pages_*`        | `tests/crosscheck/`   |
+| `test_crosscheck_samples_each_chosen_language`   | `tests/crosscheck/`   |
+| `test_filter_logs_the_codes_it_drops`            | `test_dump.py`        |
 
 The first seven are in `test_edges.py`. The rest come from
 `test_cli.py` (two), `test_schema.py`, and `test_normalize.py`, in that
-order. Some of the `lang_and_term` rows are
+order. The last three are from `test_cli.py` and sorted in step 0. The
+crosscheck pair become unit tests of `check_trees()` in step 8. Some of
+the `lang_and_term` rows are
 the only checks on `_terms.py` lines 139 to 141 and 173 to 174, so
 they move rather than go.
 
@@ -1329,11 +1367,11 @@ Context for whoever starts the refactor:
   this plan against any `etl/` commits after `d82ecbf` first:
   `git log d82ecbf..main -- etl/`. New tests need a verdict, and line
   numbers outside P7, P8, and P10 have moved since `101d4a1`.
-- The surviving 63 CUT tests were deselected together again on
-  `d82ecbf`: the only coverage lost is `_registry.py` line 216
-  (`get_language_set`) and `_staging.py` lines 215 to 216 (a progress
-  log line), as expected. If `etl/` has changed since, re-run that
-  check and compare per-module misses with a full run:
+- All 73 CUT tests were deselected together in step 0, on `main` at
+  `6510ba2` (630 cases, 92 deselected). The only coverage lost is
+  `_registry.py` line 216 (`get_language_set`) and `_staging.py` lines
+  215 to 216 (a progress log line), as expected. If `etl/` has changed
+  since, re-run that check and compare per-module misses with a full run:
 
   ```sh
   cd etl
@@ -1438,3 +1476,202 @@ MERGE:
 The Compounds tests are language-specific, so by rule 8 they move to
 `tests/normalize/scripts/` in step 9. The merge test moves to the
 `load_edges` harness in step 10.
+
+## Appendix F: tests added between 101d4a1 and 3b41fb9 (83)
+
+Sorted in step 0 (2026-12-01). Two are renames of tests the plan had
+already sorted: `test_is_known_language` was `test_is_in_scope` (KEEP),
+and `test_strip_rule_in_a_module_keeps_the_probed_marks` sits in
+Appendix B's strip rule parsing group.
+
+| Verdict | Count | Where                |
+| ------- | ----- | -------------------- |
+| KEEP    | 12    | below                |
+| MERGE   | 58    | below; 15 new groups |
+| CUT     | 10    | Appendix A           |
+| MOVE    | 3     | Appendix C           |
+
+Deselecting the 10 CUTs together with Appendix A's other 63 loses only
+the two spots the Handoff notes name.
+
+KEEP:
+
+- `test_edges.py::test_vi_etym_sino_reading_mode_derives_from_chinese`:
+  the only check on the hv, nat, and preMC modes; already a table
+- `test_merge.py::test_alias_joins_match_on_the_headword`: guards the
+  query plan, since an OR join stalls the full-dump alias pass on zh
+  and ja
+- `test_merge.py::test_section_picks_are_indexed_on_their_join_keys`:
+  the full-dump merge never finishes without these indexes (`d4e3da5`).
+  Postgres enforces nothing here, so rule 4 doesn't apply.
+- `test_merge.py::test_dst_cited_edge_ignores_the_dst_pages_ids`: the
+  only check on the `anchor_on_src` gate of the dst id and reading
+  joins. Step 9's `alt_form` gate test goes beside it.
+- `test_fetch.py::`
+  `test_reconstruction_in_an_unknown_language_is_not_edited`: the only
+  check on the `language is None` return
+- `test_report.py::test_sample_stops_reading_once_every_quota_is_full`:
+  the only check on the early `break`
+- `test_membership.py::test_is_known_language`: the only direct check
+  on the family prefix fallback. Its rows left over from the old scope
+  can shrink to known, the two prefix rows, and unknown.
+- `test_snapshot_build.py::`
+  `test_strip_modules_names_each_script_a_module_handles`: the only
+  table on `strip_modules`. It takes the xga row from
+  `test_only_the_main_script_falls_back_to_its_scripts_rule`.
+- `test_sources.py`: `test_fetch_module_marks_keeps_the_marks_a_module_drops`
+  (the probe and the dropped marks),
+  `test_fetch_module_marks_rejects_a_reply_that_lost_words` (the only
+  check on the lost-words raise), and
+  `test_fetch_module_marks_skips_the_request_with_nothing_to_probe` (the
+  only one that asserts no request goes out; a weak KEEP)
+- `test_load.py::test_load_edges_logs_each_slow_step_with_its_duration`:
+  load's one progress log table under rule 6, since Appendix A cuts the
+  other two
+
+MERGE, `test_edges.py` (32):
+
+- ja-compound link targets: `test_ja_compound_`
+  `links_odd_args_and_skips_readings`,
+  `linkto_overrides_a_piece_target`,
+  `linkto_drops_its_section_fragment`,
+  `bare_linkto_of_a_dash_unlinks_piece_one`,
+  `piece_without_reading_drops_its_dash`,
+  `skips_a_wikipedia_linkto`
+- Sino pieces (`_sino_edges`):
+  `test_ko_etym_sino_links_odd_args_and_skips_glosses`,
+  `test_ko_etym_sino_links_the_hangul_before_its_hanja`,
+  `test_ko_etym_sino_reads_piece_five_at_arg_nine`,
+  `test_sino_template_with_one_piece_yields_nothing`,
+  `test_vi_etym_sino_links_each_piece_in_vietnamese`
+- ko-etym-native: `test_ko_etym_native_`
+  `inherits_from_the_middle_korean_form`,
+  `takes_the_language_of_the_work`,
+  `without_a_stated_form_yields_nothing`
+- root box: `test_he_rootbox_links_each_root_in_hebrew`,
+  `test_he_rootbox_sense_names_the_root_sense`,
+  `test_root_box_skips_an_empty_root_arg`,
+  `test_ar_rootbox_links_each_root_in_arabic`
+- root category: `test_root_category_links_the_root`,
+  `test_sense_root_category_links_the_root`,
+  `test_root_category_of_another_language_is_skipped`,
+  `test_root_category_gloss_is_the_root_id`,
+  `test_root_category_outside_the_covered_languages_is_skipped`
+- `{{root}}` ids, anchored on Appendix D's KEEP
+  `test_root_yields_one_edge_per_listed_root`:
+  `test_root_id_in_parentheses_is_the_root_id`
+- Hanja form-of: `test_hanja_form_of_`
+  `page_keeps_own_etymology`,
+  `links_hanja_to_hangul_cited_on_src`,
+  `slash_target_links_each_reading`,
+  `phrase_target_yields_no_link`
+- ltc-l fill (ko, ja, and vi rows for the first):
+  `test_dash_middle_chinese_term_reads_following_ltc_l`,
+  `test_named_middle_chinese_term_ignores_following_ltc_l`,
+  `test_dash_middle_chinese_term_without_ltc_l_yields_no_edge`,
+  `test_dash_term_from_other_language_ignores_following_ltc_l`
+
+MERGE, load and normalize (14):
+
+- Hanja dst section (rows: id, reading, id beats reading):
+  `test_merge.py::`
+  `test_hanja_link_lands_on_the_section_declaring_it`,
+  `test_hanja_link_lands_on_the_syllable_reading_it`,
+  `test_etymid_beats_an_earlier_syllable_reading`
+- Appendix B's diacritic alias, renamed stub alias, one row each:
+  `test_merge.py::`
+  `test_stub_folds_into_the_real_twin_its_page_title_names`,
+  `test_page_title_rule_never_merges_two_real_entries`,
+  `test_page_title_rule_spares_a_reconstruction`
+- soft redirect alias, one row per guard: `test_merge.py::`
+  `test_soft_redirect_folds_into_the_real_page_it_names`,
+  `test_soft_redirect_never_folds_a_real_entry`,
+  `test_soft_redirect_never_folds_into_a_redlink`
+- Appendix B's first gloss, both its rows:
+  `test_nodes.py::test_gloss_skips_a_rendered_reading_table`
+- lone soft redirect (one target yielded, several dropped):
+  `test_normalize.py::`
+  `test_normalize_yields_a_lone_soft_redirect_to_one_target`,
+  `test_normalize_drops_a_lone_soft_redirect_with_no_one_target`
+- Hanja readings (syllable yields, noun yields none):
+  `test_sections.py::`
+  `test_korean_syllable_section_lists_its_hanja_readings`,
+  `test_non_syllable_section_lists_no_readings`
+
+MERGE, crosscheck and languages (12):
+
+- edit check titles: `test_fetch.py::`
+  `test_lookup_tries_the_term_with_and_without_marks`,
+  `test_reconstruction_is_looked_up_under_its_namespace`
+- edit vs dump date (rows: dump day, day before, missing page):
+  `test_fetch.py::`
+  `test_missing_page_is_not_edited`,
+  `test_page_edited_on_the_dump_day_counts_as_edited`,
+  `test_page_untouched_since_before_the_dump_is_not_edited`
+- per-language sample: `test_report.py::`
+  `test_sample_keeps_a_language_with_no_trees`,
+  `test_sample_skips_unchosen_languages`,
+  `test_sample_takes_up_to_the_limit_per_language`
+- Appendix B's strip rule parsing: `test_snapshot_build.py::`
+  `test_language_without_a_rule_uses_its_scripts_rule` (am),
+  `test_only_the_main_script_falls_back_to_its_scripts_rule` (its aa
+  row; the xga row goes to the `strip_modules` KEEP),
+  `test_strip_rule_expands_lua_ranges` (syc), and the renamed
+  `test_strip_rule_in_a_module_keeps_the_probed_marks`
+
+Each of these values has only one check today, and coverage can't see
+most of them ("blind"). Each must stay a row when its group folds:
+
+| Group               | Row that must survive                        |
+| ------------------- | -------------------------------------------- |
+| ko-etym-native      | `rel_type` INHERITED and variety None        |
+| Sino pieces         | `^` and `(Hanja)` stripped (blind)           |
+| Sino pieces         | piece 5 read at arg 9 (blind)                |
+| Sino pieces         | vi pieces with no reading mode               |
+| root box            | `sense=` becomes the id (blind)              |
+| root category       | the prefix must start the name (blind)       |
+| Hanja form-of       | `anchor_on_src` and `senses:N:form_of`       |
+| Hanja form-of       | the full edge list, DERIVED included (blind) |
+| Hanja form-of       | `/` splits readings (blind)                  |
+| ltc-l fill          | `src_wiktionary_id` stays None               |
+| ltc-l fill          | a named ltc term beats a following ltc-l     |
+| ja-compound         | `linkto` drops its `#fragment` (blind)       |
+| stub alias          | two real entries never merge                 |
+| stub alias          | the title rule spares a reconstruction       |
+| soft redirect alias | all three rows                               |
+| Hanja dst section   | id beats reading (`COALESCE` order)          |
+| Hanja readings      | the noun row                                 |
+| lone soft redirect  | the drop row                                 |
+| edit vs dump date   | dump day (`>=`) and missing page             |
+| per-language sample | new row: a full language skips its next word |
+| strip rule parsing  | the am, aa, and syc rows (syc is blind)      |
+
+More that ride on other steps:
+
+- The cut `test_src_cited_edge_keeps_its_flag` relies on
+  `test_contains_edge_into_a_word_with_several_entries_loads` still
+  asserting `anchor_on_src` True. Keep that if step 9 edits it.
+- The two crosscheck MOVEs are the only coverage of `__main__` lines
+  479 to 483, 507, 509, and 521. Their moved form keeps the focus skip
+  and marker asserts, and at least two headwords so the sleep runs.
+  Only `test_crosscheck_samples_each_chosen_language` asserts that a
+  full language skips its next word, so the sample row above lands
+  with that move.
+- Only `test_filter_logs_the_codes_it_drops` asserts the dropped-codes
+  log text.
+
+Owner calls before step 1:
+
+- `test_middle_korean_titles_drop_tone_marks` is a CUT under rule 5,
+  but it is the only check that the committed registry strips `〯`
+  for okm, which ko-etym-native's page links rely on.
+- `test_root_category_covers_maltese_and_syriac` and
+  `test_navajo_root_category_strips_the_gloss` are CUTs under rule 3.
+  Keep them as rows if the real category names are worth pinning.
+- `test_filter_logs_the_codes_it_drops` becomes a CUT if that log is
+  not a contract under rule 6.
+
+By rule 8, every `test_edges.py` group above except `{{root}}` ids
+moves to `tests/normalize/scripts/` in step 9: the root groups to
+`roots`, the rest to `cjk`, along with the Hanja readings group. The
+`test_merge.py` groups move to the `load_edges` harness in step 10.
