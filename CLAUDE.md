@@ -123,6 +123,29 @@ the `verify` skill), never a throwaway script in `/tmp`. An interaction worth
 checking once is usually worth keeping: add it as a spec in `web/e2e/` rather
 than discarding it after a one-off manual check.
 
+**Lean ETL tests:** the ETL suite grew one test per bug. These rules keep new
+tests from adding to the pile:
+
+1. A bug fix adds a row to an existing table test. Add a new test function only
+   when the fix adds a new branch. Name the row after the real record
+   (`id="hrx-China"`) instead of retelling it in a docstring.
+2. Test at the entry point, except for dense string parsing. Edge behavior goes
+   through `_edges_from_entry` or `normalize()`. Load behavior goes through
+   `load_edges` and the final `public` tables. String helpers with many input
+   shapes (`lang_and_term`, `section_of`) get their own table test.
+3. Don't restate a constant. The exceptions are mirrors across artifacts, such
+   as the SQL enum and `RelType`, or the template catalog and the ignore list.
+4. Don't test a library: argparse, httpx `raise_for_status`, `json.loads`, or
+   Postgres enforcing declared DDL.
+5. Upstream data gets invariants only, such as "every dump code resolves", and
+   never facts like "English has this 6-level hierarchy".
+6. Test a log only when it is a contract: the unmapped template log, DSN
+   redaction, and the dump download progress. A module's progress logs get one
+   table at most, and number formatting helpers get none.
+7. Keep docstrings to one line. History belongs in git.
+8. Keep language-specific tests out of generic test files. Give each script or
+   language its own file.
+
 ## Common commands
 
 ```sh
