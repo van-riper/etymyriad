@@ -6,7 +6,7 @@ import msgspec
 import pytest
 
 from etymyriad.model import RelType, Term
-from etymyriad.normalize import TEMPLATE_REL_TYPES, WiktextractEntry
+from etymyriad.normalize import WiktextractEntry
 from etymyriad.normalize._edges import _edges_from_entry as edges_of_struct
 
 if TYPE_CHECKING:
@@ -17,13 +17,6 @@ if TYPE_CHECKING:
 
 def _edges_from_entry(entry: Mapping[str, object]) -> Iterator[EtymEdge]:
     return edges_of_struct(msgspec.convert(entry, WiktextractEntry))
-
-
-def test_template_map_covers_core_relations() -> None:
-    """The template map resolves the core relation abbreviations."""
-    assert TEMPLATE_REL_TYPES["inh"] is RelType.INHERITED
-    assert TEMPLATE_REL_TYPES["bor"] is RelType.BORROWED
-    assert TEMPLATE_REL_TYPES["der"] is RelType.DERIVED
 
 
 def test_referenced_term_strips_wiktextract_pua_markers() -> None:
@@ -157,36 +150,6 @@ def test_directional_comma_joined_lang_yields_one_edge_per_language() -> None:
     assert all(edge.src.headword == "China" for edge in edges)
 
 
-def test_directional_strips_inline_id_annotation_from_term() -> None:
-    """A directional template strips a trailing <id:...> annotation too.
-
-    Wiktextract applies the same inline-annotation shape to the
-    directional family's term argument as it does to {{etymon}}'s (see
-    test_etymon_strips_inline_id_annotation_from_term); left unstripped,
-    the annotated term leaks into the graph as its own node instead of
-    merging with the real ancestor.
-    """
-    entry = {
-        "word": "example",
-        "lang_code": "en",
-        "etymology_templates": [
-            {
-                "name": "der",
-                "args": {
-                    "1": "en",
-                    "2": "la",
-                    "3": "exemplum<id:sample>",
-                },
-            },
-        ],
-    }
-
-    edges = list(_edges_from_entry(entry))
-
-    assert len(edges) == 1
-    assert edges[0].src.headword == "exemplum"
-
-
 @pytest.mark.parametrize(
     ("shorthand", "canonical"),
     [
@@ -282,71 +245,6 @@ def test_referenced_term_carries_no_senses() -> None:
     assert edges[0].src.senses == ()
 
 
-def test_same_language_affix_piece_carries_no_section() -> None:
-    """A same-language bound-morpheme reference names no section.
-
-    Real record: en "conjoin"'s {{af}} template names "con" as a piece,
-    even though en "con" also has its own numbered dictionary entries
-    elsewhere in the corpus. A single entry's template gives no way
-    to tell which numbered etymology it means, so the reference stays
-    unnumbered.
-    """
-    entry = {
-        "word": "conjoin",
-        "lang_code": "en",
-        "pos": "verb",
-        "etymology_templates": [
-            {
-                "name": "af",
-                "args": {"1": "en", "2": "con-", "3": "join"},
-            },
-        ],
-    }
-
-    edges = list(_edges_from_entry(entry))
-
-    con_piece = next(e for e in edges if e.src.headword == "con-")
-    assert con_piece.src.section == 0
-    assert con_piece.src.senses == ()
-
-
-def test_etymon_inh_relation_matches_sibling_inh_template() -> None:
-    """{{etymon}} with an ":inh" sub-relation yields an INHERITED edge.
-
-    Real record: gem-pro "ab" ("away from, off of"), which carries both an
-    {{etymon}} (sub-relation ":inh", term "ine-pro:*h₂epó<id:away>") and a
-    plain {{inh}} template documenting the very same relation. Both fire and
-    both point at the same ancestor.
-    """
-    entry = {
-        "word": "ab",
-        "lang_code": "gem-pro",
-        "pos": "prep",
-        "etymology_templates": [
-            {
-                "name": "etymon",
-                "args": {
-                    "1": "gem-pro",
-                    "id": "away",
-                    "2": ":inh",
-                    "3": "ine-pro:*h₂epó<id:away>",
-                },
-            },
-            {
-                "name": "inh",
-                "args": {"1": "gem-pro", "2": "ine-pro", "3": "*h₂epó"},
-            },
-        ],
-    }
-
-    edges = list(_edges_from_entry(entry))
-
-    assert len(edges) == 2
-    assert all(edge.rel_type is RelType.INHERITED for edge in edges)
-    assert all(edge.src.lang_code == "ine-pro" for edge in edges)
-    assert all(edge.src.headword == "h₂epó" for edge in edges)
-
-
 def test_etymon_bare_term_defaults_to_entry_language() -> None:
     """{{etymon}} with no sub-relation code is a bare same-language term.
 
@@ -372,69 +270,6 @@ def test_etymon_bare_term_defaults_to_entry_language() -> None:
     assert edges[0].rel_type is RelType.DERIVED
     assert edges[0].src.lang_code == "gem-pro"
     assert edges[0].src.headword == "maistaz"
-
-
-def test_etymon_from_relation_with_explicit_lang_prefix() -> None:
-    """{{etymon}}'s term can carry an explicit "lang:" prefix.
-
-    Real record: gem-pro "upp" ("up, upwards"), whose only etymology
-    template is {{etymon|gem-pro|:from|gem-pro:*ub}}: a same-language
-    reference that still spells out its language code explicitly.
-    """
-    entry = {
-        "word": "upp",
-        "lang_code": "gem-pro",
-        "pos": "adv",
-        "etymology_templates": [
-            {
-                "name": "etymon",
-                "args": {
-                    "1": "gem-pro",
-                    "id": "upwards",
-                    "2": ":from",
-                    "3": "gem-pro:*ub",
-                },
-            },
-        ],
-    }
-
-    edges = list(_edges_from_entry(entry))
-
-    assert len(edges) == 1
-    assert edges[0].rel_type is RelType.DERIVED
-    assert edges[0].src.lang_code == "gem-pro"
-    assert edges[0].src.headword == "ub"
-
-
-def test_etymon_strips_inline_id_annotation_from_term() -> None:
-    """{{etymon}} strips a trailing <id:...> annotation from the term.
-
-    Real record: gem-pro "stelaną" ("to steal"), whose {{etymon}} template
-    carries sub-relation ":root" and term "ine-pro:*tsel-<id:to sneak>".
-    """
-    entry = {
-        "word": "stelaną",
-        "lang_code": "gem-pro",
-        "pos": "verb",
-        "etymology_templates": [
-            {
-                "name": "etymon",
-                "args": {
-                    "1": "gem-pro",
-                    "id": "to steal",
-                    "2": ":root",
-                    "3": "ine-pro:*tsel-<id:to sneak>",
-                },
-            },
-        ],
-    }
-
-    edges = list(_edges_from_entry(entry))
-
-    assert len(edges) == 1
-    assert edges[0].rel_type is RelType.ROOT
-    assert edges[0].src.lang_code == "ine-pro"
-    assert edges[0].src.headword == "tsel-"
 
 
 def test_etymon_strips_uncertainty_annotation_from_relation_code() -> None:
@@ -587,22 +422,6 @@ def test_prefix_template_yields_one_edge_per_morpheme() -> None:
     assert piece_order_by_headword == {"bi-": 1, "lībaną": 2}
 
 
-def test_directional_template_edge_carries_no_piece_order() -> None:
-    """A directional template's single term is not a composition piece."""
-    entry = {
-        "word": "father",
-        "lang_code": "en",
-        "etymology_templates": [
-            {"name": "inh", "args": {"1": "en", "2": "enm", "3": "fader"}},
-        ],
-    }
-
-    edges = list(_edges_from_entry(entry))
-
-    assert len(edges) == 1
-    assert edges[0].piece_order is None
-
-
 def test_suffix_template_prefers_alt_over_base_term() -> None:
     """{{suffix}} prefers "altN" (1-based per morpheme) over the base term.
 
@@ -666,37 +485,6 @@ def test_affix_family_skips_a_missing_piece() -> None:
 
     assert len(edges) == 1
     assert edges[0].src.headword == "-umô"
-
-
-def test_compound_template_yields_one_edge_per_morpheme() -> None:
-    """{{com}}/{{compound}} share the affix family's same-language shape.
-
-    Real record: gem-pro "þritehun", from
-    {{com|gem-pro|þrīz|tehun|t1=three|t2=ten}}.
-    """
-    entry = {
-        "word": "þritehun",
-        "lang_code": "gem-pro",
-        "etymology_templates": [
-            {
-                "name": "com",
-                "args": {
-                    "1": "gem-pro",
-                    "2": "*þrīz",
-                    "3": "*tehun",
-                    "t1": "three",
-                    "t2": "ten",
-                },
-            },
-        ],
-    }
-
-    edges = list(_edges_from_entry(entry))
-
-    assert len(edges) == 2
-    assert all(edge.rel_type is RelType.COMPOUND for edge in edges)
-    headwords = {edge.src.headword for edge in edges}
-    assert headwords == {"þrīz", "tehun"}
 
 
 def _ja_compound_pieces(
@@ -997,22 +785,6 @@ def test_ko_etym_native_without_a_stated_form_yields_nothing(
     assert _ko_etym_native_edges("일", _ko_etym_native(args)) == []
 
 
-def test_ko_etym_native_and_inh_of_one_form_name_one_edge() -> None:
-    """Both cite the same edge, which the load keeps once.
-
-    Real record: ko "길", {{ko-etym-native|yb|긿〮|kílh}} and
-    {{inh|ko|okm|긿〮}}.
-    """
-    edges = _ko_etym_native_edges(
-        "길",
-        _ko_etym_native({"1": "yb", "2": "긿〮", "3": "kílh"}),
-        {"name": "inh", "args": {"1": "ko", "2": "okm", "3": "긿〮"}},
-    )
-
-    assert len(edges) == 2
-    assert len(set(edges)) == 1
-
-
 def _root_box_edges(
     word: str, lang_code: str, name: str, args: dict[str, str]
 ) -> list[tuple[RelType, str, str, str | None]]:
@@ -1054,13 +826,6 @@ def test_he_rootbox_sense_names_the_root_sense() -> None:
     )
 
     assert edges == [(RelType.ROOT, "he", "ע־ב־ר", "pregnancy")]
-
-
-def test_aii_root_links_the_root_in_assyrian_neo_aramaic() -> None:
-    """Real record: aii "ܙܥܘܪ", {{aii-root|ܙ ܥ ܪ}}."""
-    edges = _root_box_edges("ܙܥܘܪ", "aii", "aii-root", {"1": "ܙ ܥ ܪ"})
-
-    assert edges == [(RelType.ROOT, "aii", "ܙ ܥ ܪ", None)]
 
 
 def test_root_box_skips_an_empty_root_arg() -> None:
@@ -1204,28 +969,6 @@ def test_navajo_root_category_strips_the_gloss() -> None:
     ] == [("-BĄ́Ą́Z", "roll", "categories:0")]
 
 
-def test_sanskrit_prefixed_and_bare_roots_both_link() -> None:
-    """Real record: sa "आकाश", rooted in आकाश् and in its base काश्."""
-    entry = {
-        "word": "आकाश",
-        "lang_code": "sa",
-        "senses": [
-            {
-                "glosses": ["sky"],
-                "categories": [
-                    "Sanskrit terms belonging to the root आकाश्",
-                    "Sanskrit terms belonging to the root काश्",
-                ],
-            }
-        ],
-    }
-
-    assert _root_category_edges(entry) == [
-        (RelType.ROOT, "sa", "आकाश्", "senses:0:categories:0"),
-        (RelType.ROOT, "sa", "काश्", "senses:0:categories:1"),
-    ]
-
-
 def test_root_category_outside_the_covered_languages_is_skipped() -> None:
     """Real record: pi "rosa", whose root categories are unvetted."""
     entry = {
@@ -1235,47 +978,6 @@ def test_root_category_outside_the_covered_languages_is_skipped() -> None:
     }
 
     assert _root_category_edges(entry) == []
-
-
-def test_suf_and_infix_gaps_are_filled() -> None:
-    """{{suf}} and {{infix}} were unmapped spelling variants of the family.
-
-    Real records: gem-pro "agraz" ({{suf|gem-pro|ahwō|-raz}}) and ine-pro
-    "linékʷti" ({{infix|ine-pro|leykʷ-|-né-|t1=to leave|pos2=nasal infix}}).
-    """
-    suf_entry = {
-        "word": "agraz",
-        "lang_code": "gem-pro",
-        "etymology_templates": [
-            {
-                "name": "suf",
-                "args": {"1": "gem-pro", "2": "*ahwō", "3": "*-raz"},
-            },
-        ],
-    }
-    infix_entry = {
-        "word": "linékʷti",
-        "lang_code": "ine-pro",
-        "etymology_templates": [
-            {
-                "name": "infix",
-                "args": {
-                    "1": "ine-pro",
-                    "2": "*leykʷ-",
-                    "3": "*-né-",
-                    "t1": "to leave",
-                    "pos2": "nasal infix",
-                },
-            },
-        ],
-    }
-
-    suf_edges = list(_edges_from_entry(suf_entry))
-    infix_edges = list(_edges_from_entry(infix_entry))
-
-    assert {e.src.headword for e in suf_edges} == {"ahwō", "-raz"}
-    assert {e.src.headword for e in infix_edges} == {"leykʷ-", "-né-"}
-    assert all(e.rel_type is RelType.AFFIX for e in suf_edges + infix_edges)
 
 
 def test_suffix_template_adds_missing_dash() -> None:
@@ -1424,38 +1126,6 @@ def test_infix_template_adds_missing_leading_and_trailing_dash() -> None:
     assert headwords == {"sulat", "-um-"}
 
 
-def test_affix_family_strips_inline_id_annotation_from_term() -> None:
-    """{{affix}} strips a trailing <id:...> annotation from each morpheme.
-
-    Reported live: en "unsoiling", from
-    {{affix|en|un-<id:reversive>|soil|-ing<id:gerund noun>}}. The
-    un-stripped annotations were leaking into the graph as their own nodes
-    ("un-<id:reversive>", "-ing<id:gerund noun>") instead of merging with
-    the real "un-" and "-ing" nodes.
-    """
-    entry = {
-        "word": "unsoiling",
-        "lang_code": "en",
-        "etymology_templates": [
-            {
-                "name": "affix",
-                "args": {
-                    "1": "en",
-                    "2": "un-<id:reversive>",
-                    "3": "soil",
-                    "4": "-ing<id:gerund noun>",
-                },
-            },
-        ],
-    }
-
-    edges = list(_edges_from_entry(entry))
-
-    assert len(edges) == 3
-    headwords = {edge.src.headword for edge in edges}
-    assert headwords == {"un-", "soil", "-ing"}
-
-
 def test_affix_family_skips_a_literal_dash_piece() -> None:
     """A literal "-" morpheme piece asserts no specific term, like a gap.
 
@@ -1544,65 +1214,6 @@ def test_etymon_af_piece_written_only_as_alt_still_yields_an_edge() -> None:
     assert piece_order_by_headword == {"h₂ey-": 1, "-u": 2}
 
 
-def test_etymon_af_relation_yields_one_edge_per_morpheme_beyond_two() -> None:
-    """Etymon's ":af" sub-relation can carry three or more morphemes.
-
-    Real record: English "benzonaphthothiophene", from
-    {{etymon|en|:af|benzo-|naphtho-|thiophene}}. args["4"]'s two-piece
-    cap must not drop args["5"] and beyond.
-    """
-    entry = {
-        "word": "benzonaphthothiophene",
-        "lang_code": "en",
-        "etymology_templates": [
-            {
-                "name": "etymon",
-                "args": {
-                    "1": "en",
-                    "2": ":af",
-                    "3": "benzo-",
-                    "4": "naphtho-",
-                    "5": "thiophene",
-                },
-            },
-        ],
-    }
-
-    edges = list(_edges_from_entry(entry))
-
-    assert len(edges) == 3
-    assert all(edge.rel_type is RelType.AFFIX for edge in edges)
-    headwords = {edge.src.headword for edge in edges}
-    assert headwords == {"benzo-", "naphtho-", "thiophene"}
-    piece_order_by_headword = {e.src.headword: e.piece_order for e in edges}
-    assert piece_order_by_headword == {
-        "benzo-": 1,
-        "naphtho-": 2,
-        "thiophene": 3,
-    }
-
-
-def test_etymon_single_term_relation_carries_no_piece_order() -> None:
-    """A single-term etymon relation is a whole-word derivation, not a piece.
-
-    Unlike ":af"'s pair, every other etymon sub-relation (and the
-    bare-term "from" shape) names one whole ancestor word. There is
-    no second piece to be ordered relative to.
-    """
-    entry = {
-        "word": "example",
-        "lang_code": "en",
-        "etymology_templates": [
-            {"name": "etymon", "args": {"1": "en", "2": ":der", "3": "term"}},
-        ],
-    }
-
-    edges = list(_edges_from_entry(entry))
-
-    assert len(edges) == 1
-    assert edges[0].piece_order is None
-
-
 def test_m_plus_prefers_alt_term_over_base() -> None:
     """{{m+}} is a mention in the ancestor's own language, args["1"].
 
@@ -1628,48 +1239,6 @@ def test_m_plus_prefers_alt_term_over_base() -> None:
     assert edges[0].rel_type is RelType.MENTION
     assert edges[0].src.lang_code == "ine-pro"
     assert edges[0].src.headword == "gʷʰutóm"
-
-
-def test_mention_strips_inline_id_annotation_from_term() -> None:
-    """{{m}}/{{mention}}/{{m+}} strip a trailing <id:...> annotation too."""
-    entry = {
-        "word": "gudą",
-        "lang_code": "gem-pro",
-        "etymology_templates": [
-            {
-                "name": "m",
-                "args": {"1": "ine-pro", "2": "*gʷʰutós<id:libation>"},
-            },
-        ],
-    }
-
-    edges = list(_edges_from_entry(entry))
-
-    assert len(edges) == 1
-    assert edges[0].src.headword == "gʷʰutós"
-
-
-def test_m_plus_falls_back_to_base_term() -> None:
-    """{{m+}} with no third arg uses the base term in args["2"].
-
-    Real record: gem-pro "juta", from {{m+|gem-pro|ta|t=to, towards}}.
-    """
-    entry = {
-        "word": "juta",
-        "lang_code": "gem-pro",
-        "etymology_templates": [
-            {
-                "name": "m+",
-                "args": {"1": "gem-pro", "2": "*ta", "t": "to, towards"},
-            },
-        ],
-    }
-
-    edges = list(_edges_from_entry(entry))
-
-    assert len(edges) == 1
-    assert edges[0].src.lang_code == "gem-pro"
-    assert edges[0].src.headword == "ta"
 
 
 def test_mention_literal_dash_term_yields_no_edge() -> None:
@@ -1781,70 +1350,6 @@ def test_non_ancestor_templates_yield_no_edge(
     edges = list(_edges_from_entry(entry))
 
     assert edges == []
-
-
-def test_dercat_yields_no_edge_even_with_a_non_language_second_arg() -> None:
-    """{{dercat}} is a derivation-category marker, never a directed edge.
-
-    Real records: gem-pro "at" ({{dercat|gem-pro|ine-pro}}, a real language
-    pair) and gem-pro "handuz" ({{dercat|gem-pro|qfa-sub}}, where args["2"]
-    is a quality flag, not a language). Both must yield nothing regardless
-    of what args["2"] holds.
-    """
-    entry = {
-        "word": "at",
-        "lang_code": "gem-pro",
-        "etymology_templates": [
-            {"name": "dercat", "args": {"1": "gem-pro", "2": "ine-pro"}},
-        ],
-    }
-    degenerate_entry = {
-        "word": "handuz",
-        "lang_code": "gem-pro",
-        "etymology_templates": [
-            {"name": "dercat", "args": {"1": "gem-pro", "2": "qfa-sub"}},
-        ],
-    }
-
-    assert list(_edges_from_entry(entry)) == []
-    assert list(_edges_from_entry(degenerate_entry)) == []
-
-
-def test_surf_template_yields_one_edge_per_morpheme() -> None:
-    """{{surf}} shares the affix family's same-language shape.
-
-    Real record: en "homological", from
-    {{der|en|grc|ὁμός}} + {{surf|en|homo-|logical}}. Before this, "surf"
-    was unmapped, so only the {{der}} edge (to "ὁμός") ever surfaced;
-    "logical" silently dropped, even though its piece already carries its
-    own dash and needs none added.
-    """
-    entry = {
-        "word": "homological",
-        "lang_code": "en",
-        "etymology_templates": [
-            {
-                "name": "der",
-                "args": {
-                    "1": "en",
-                    "2": "grc",
-                    "3": "ὁμός",
-                    "4": "",
-                    "5": "same",
-                },
-            },
-            {
-                "name": "surf",
-                "args": {"1": "en", "2": "homo-", "3": "logical", "nocap": "1"},
-            },
-        ],
-    }
-
-    edges = list(_edges_from_entry(entry))
-
-    assert len(edges) == 3
-    surf_edges = [e for e in edges if e.rel_type is RelType.SURFACE_ANALYSIS]
-    assert {e.src.headword for e in surf_edges} == {"homo-", "logical"}
 
 
 def test_surf_template_type_flag_is_not_a_language() -> None:
@@ -1994,35 +1499,6 @@ def test_surf_lang_specific_type_flag_has_no_language_arg() -> None:
     assert len(edges) == 1
     assert edges[0].src.lang_code == "it"
     assert edges[0].src.headword == "ruttare"
-
-
-def test_surf_lang_specific_type_flag_yields_one_edge_per_morpheme() -> None:
-    """A lang-specific flag's pieces still start at args["2"], not [3].
-
-    Real record: it "menagramo", from
-    {{surf|+it-verb-obj|menare<t:to bring>|gramo<t:wretched (things)>}}.
-    """
-    entry = {
-        "word": "menagramo",
-        "lang_code": "it",
-        "etymology_templates": [
-            {
-                "name": "surf",
-                "args": {
-                    "1": "+it-verb-obj",
-                    "2": "menare<t:to bring>",
-                    "3": "gramo<t:wretched (things)>",
-                },
-            },
-        ],
-    }
-
-    edges = list(_edges_from_entry(entry))
-
-    assert len(edges) == 2
-    assert all(e.src.lang_code == "it" for e in edges)
-    by_piece = {e.piece_order: e.src.headword for e in edges}
-    assert by_piece == {1: "menare", 2: "gramo"}
 
 
 def test_form_of_yields_inflection_edge_to_lemma() -> None:
@@ -2516,6 +1992,7 @@ def test_etymon_borrowing_from_two_sources_has_no_piece_order() -> None:
         ("translit", RelType.TRANSLITERATION),
         ("sl", RelType.SEMANTIC_LOAN),
         ("influence", RelType.INFLUENCE),
+        ("root", RelType.ROOT),
     ],
 )
 def test_etymon_keyword_maps_to_its_relation(

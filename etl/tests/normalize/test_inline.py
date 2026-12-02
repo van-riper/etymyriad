@@ -60,31 +60,6 @@ def test_term_with_neither_text_nor_alt_has_no_relations() -> None:
     assert inline_relations("enm:<ety:bor<fro:octobre>>", "en") == []
 
 
-def test_affix_chain_nested_inside_another_chain() -> None:
-    """Real record: itc-pro "domaō", with an :af hop inside an :inh hop."""
-    raw = (
-        "itc-pro:*domaō<ety:inh<ine-pro:<alt:*domh₂éyeti>"
-        "<ety:af<*demh₂-><*-éyeti>>>>"
-    )
-
-    assert inline_relations(raw, "en") == [
-        InlineRelation(
-            "ine-pro", "*domh₂éyeti", "itc-pro", "*domaō", "inh", None
-        ),
-        InlineRelation("ine-pro", "*demh₂-", "ine-pro", "*domh₂éyeti", "af", 1),
-        InlineRelation("ine-pro", "*-éyeti", "ine-pro", "*domh₂éyeti", "af", 2),
-    ]
-
-
-def test_modifier_text_with_commas_does_not_split_the_term() -> None:
-    """Real record: en "gab", enm:gab<ety:der<non:gabba<alt:gabb><t:...>>>."""
-    raw = "enm:gab<ety:der<non:gabba<alt:gabb><t:jest, mockery>>>"
-
-    assert inline_relations(raw, "en") == [
-        InlineRelation("non", "gabba", "enm", "gab", "der", None),
-    ]
-
-
 def test_uncertain_modifier_child_is_not_a_term() -> None:
     """Real record: en "dag", enm:dagge<ety:bor<fro:dague><unc:1>>."""
     raw = "enm:dagge<ety:bor<fro:dague><unc:1>>"

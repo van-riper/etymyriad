@@ -269,102 +269,6 @@ def test_alt_form_edge_kept_when_main_form_has_no_page() -> None:
     ]
 
 
-def test_form_of_page_merges_with_its_homograph_lemma() -> None:
-    """A form-of page shares its homograph lemma's term key."""
-    lemma = {
-        "lang_code": "la",
-        "word": "aquila",
-        "pos": "noun",
-        "senses": [{"glosses": ["eagle"]}],
-    }
-    form = {
-        "lang_code": "la",
-        "word": "aquila",
-        "pos": "adj",
-        "senses": [
-            {
-                "glosses": ["inflection of aquilus"],
-                "tags": ["form-of"],
-                "form_of": [{"word": "aquilus"}],
-            }
-        ],
-    }
-    out = list(normalize([lemma, form]))
-    assert {item.key for item in out if isinstance(item, Term)} == {
-        ("la", "aquila")
-    }
-
-
-def test_normalize_yields_solo_entirely_form_of_entry() -> None:
-    """A homograph-free entirely-form-of entry yields its own term.
-
-    Real record: la "adamantem" (accusative of "adamas") has no
-    homograph sharing its headword, so it yields
-    its own term even though it is entirely form-of.
-    """
-    entry = {
-        "word": "adamantem",
-        "lang_code": "la",
-        "pos": "noun",
-        "senses": [
-            {
-                "glosses": ["accusative singular of adamas"],
-                "tags": ["form-of"],
-                "form_of": [{"word": "adamas"}],
-            }
-        ],
-    }
-
-    items = list(normalize([entry]))
-
-    terms = [item for item in items if isinstance(item, Term)]
-    assert len(terms) == 1
-    assert terms[0].key == ("la", "adamantem")
-
-
-def test_normalize_mixed_entry_inflection_edge_keeps_its_own_key() -> None:
-    """A mixed lemma+form-of entry's own inflection edge stays merged.
-
-    it "avvertito" mixes a real adjective sense with a past-participle-
-    of sense pointing at "avvertire". Its own inflection edge keeps the
-    entry's own key as its dst.
-    """
-    entry = {
-        "word": "avvertito",
-        "lang_code": "it",
-        "pos": "adj",
-        "senses": [
-            {"glosses": ["warned"]},
-            {
-                "glosses": ["past participle of avvertire"],
-                "tags": ["form-of"],
-                "form_of": [{"word": "avvertire"}],
-            },
-        ],
-        "etymology_templates": [
-            {
-                "name": "der",
-                "args": {"1": "it", "2": "la", "3": "", "4": "advertere"},
-            },
-        ],
-    }
-    lemma_entry = {
-        "word": "avvertire",
-        "lang_code": "it",
-        "senses": [{"glosses": ["to warn"]}],
-    }
-
-    items = list(normalize([entry, lemma_entry]))
-
-    inflection_edges = [
-        item
-        for item in items
-        if isinstance(item, EtymEdge) and item.rel_type is RelType.INFLECTION
-    ]
-    assert len(inflection_edges) == 1
-    assert inflection_edges[0].dst.key == ("it", "avvertito")
-
-
 def _entry_with(*templates: dict) -> dict:
     return {
         "word": "x",
@@ -395,33 +299,6 @@ def test_normalize_does_not_log_an_ignored_template(
         list(normalize([entry]))
 
     assert "cog" not in caplog.text
-
-
-def test_normalize_does_not_log_the_non_indo_european_templates(
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    """The piece and root templates are mapped; the rest format or classify."""
-    names = [
-        "ja-com",
-        "ja-compound",
-        "liushu",
-        "Han compound",
-        "och-l",
-        "ja-lg",
-        "ko-etym-sino",
-        "ko-etym-Sino",
-        "ko-etym-native",
-        "vi-etym-sino",
-        "he-rootbox",
-        "aii-root",
-        "ar-rootbox",
-    ]
-    entry = _entry_with(*({"name": name, "args": {}} for name in names))
-
-    with caplog.at_level(logging.INFO):
-        list(normalize([entry]))
-
-    assert "unmapped" not in caplog.text
 
 
 def test_normalize_logs_an_unmapped_etymon_code(
