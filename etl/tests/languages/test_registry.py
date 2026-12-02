@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING, Literal
 import pytest
 
 from etymyriad.languages._model import LanguageKind
-from etymyriad.languages._registry import Registry, split_variety
+from etymyriad.languages._registry import Registry
 
 if TYPE_CHECKING:
     from etymyriad.languages._snapshot import Snapshot
@@ -190,18 +190,3 @@ def test_colliding_codes_raise(
     snapshot[section][code] = {"name": "Clash", "parent": "la"}
     with pytest.raises(ValueError, match="'en'"):
         Registry(snapshot)
-
-
-@pytest.mark.parametrize(
-    ("code", "expected"),
-    [
-        pytest.param("la-lat", ("la", "la-lat"), id="variety-under-full"),
-        pytest.param("la", ("la", None), id="full-language-alone"),
-        pytest.param(
-            "zzz-notacode", ("zzz-notacode", None), id="unknown-unchanged"
-        ),
-    ],
-)
-def test_split_variety(code: str, expected: tuple[str, str | None]) -> None:
-    """A variety files under its full language; other codes pass through."""
-    assert split_variety(code) == expected

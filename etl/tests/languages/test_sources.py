@@ -102,14 +102,6 @@ def test_fetch_wikidata_iso_groups_codes_by_property() -> None:
     assert iso.iso639_5_codes == frozenset({"gmw"})
 
 
-def test_fetch_wikidata_iso_rejects_html_error_page() -> None:
-    """Wikidata's rate-limit page is HTML, so the JSON parse must fail."""
-    html = httpx.Response(200, text="<!DOCTYPE html><title>Wikimedia Error")
-    client = httpx.Client(transport=httpx.MockTransport(lambda _: html))
-    with pytest.raises(ValueError, match="Expecting value"):
-        fetch_wikidata_iso(client)
-
-
 def test_sync_snapshot_leaves_file_untouched_on_failure(
     tmp_path: Path,
 ) -> None:

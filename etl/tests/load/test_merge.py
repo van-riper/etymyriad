@@ -2,9 +2,10 @@
 
 import logging
 from pathlib import Path
-from typing import TYPE_CHECKING, LiteralString
+from typing import LiteralString
 
 import psycopg
+import pytest
 
 from etymyriad.load._merge import (
     _STAGE_ALIASES_SQL,
@@ -23,9 +24,6 @@ from etymyriad.model import (
     Sense,
     Term,
 )
-
-if TYPE_CHECKING:
-    import pytest
 
 _SCHEMA = Path(__file__).resolve().parents[3] / "db" / "schema.sql"
 
@@ -214,14 +212,21 @@ def test_reconstructed_stub_keeps_its_macron(db_url: str) -> None:
     assert _rows(db_url, "SELECT count(*) FROM term") == [(3,)]
 
 
+@pytest.mark.parametrize(
+    ("lang_code", "title", "marked"),
+    [
+        pytest.param("ru", "вода", "вода́", id="ru-stress"),
+        pytest.param("okm", "일", "일〯", id="okm-tone-mark"),
+    ],
+)
 def test_stub_folds_into_the_real_twin_its_page_title_names(
-    db_url: str,
+    db_url: str, lang_code: str, title: str, marked: str
 ) -> None:
-    """A stressed ru stub folds into the page its rule titles it."""
-    real = Term("ru", "вода", senses=(Sense("noun", "water"),))
+    """A marked stub folds into the page its rule titles it."""
+    real = Term(lang_code, title, senses=(Sense("noun", "x"),))
     cited = EtymEdge(
-        Term("ru", "вода́"),
-        Term("en", "vodka", senses=(Sense("noun", "a spirit"),)),
+        Term(lang_code, marked),
+        Term("en", "y", senses=(Sense("noun", "y"),)),
         RelType.BORROWED,
         anchor="etymology_templates:0:bor",
     )
@@ -229,7 +234,7 @@ def test_stub_folds_into_the_real_twin_its_page_title_names(
     assert _rows(
         db_url,
         "SELECT s.headword FROM edge e JOIN term s ON s.id = e.src_term_id",
-    ) == [("вода",)]
+    ) == [(title,)]
     assert _rows(db_url, "SELECT count(*) FROM term") == [(2,)]
 
 
