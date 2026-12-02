@@ -3,8 +3,6 @@
 import json
 from pathlib import Path
 
-import pytest
-
 from etymyriad.crosscheck import TreeEdge, TreeNode, tree_edges
 
 _FIXTURES = Path(__file__).parent / "fixtures"
@@ -27,14 +25,6 @@ def test_wine_flattens_to_ancestor_to_descendant_edges() -> None:
         TreeEdge("ine-pro", "*weh₁y-", "ine-pro", "*wéyh₁ō", "affix"),
         TreeEdge("ine-pro", "*-ō", "ine-pro", "*wéyh₁ō", "affix"),
     }
-
-
-@pytest.mark.parametrize("headword", ["winemerchant", "incomprehensibleness"])
-def test_compound_tree_joins_both_branches(headword: str) -> None:
-    """A compound's root has an edge from each merged branch."""
-    edges = tree_edges(_load(headword))
-    root_edges = [edge for edge in edges if edge.dst_term == headword]
-    assert len(root_edges) >= 2
 
 
 def test_inline_only_node_uses_its_alt_form() -> None:

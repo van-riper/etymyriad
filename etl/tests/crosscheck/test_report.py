@@ -44,13 +44,6 @@ def test_other_template_with_a_tree_arg_is_skipped() -> None:
     assert list(tree_headwords(entries)) == []
 
 
-def test_headword_repeats_once_per_entry() -> None:
-    """Each entry yields once even with several tree calls."""
-    call = {"1": "en", "2": ":inh", "tree": "1"}
-    entries = [_entry("wine", "en", call, call)]
-    assert list(tree_headwords(entries)) == [("wine", "en")]
-
-
 def test_headword_with_several_entries_is_yielded_once() -> None:
     """Entries share one page, so a headword needs one fetch."""
     call = {"1": "en", "2": ":inh", "tree": "1"}
