@@ -4,7 +4,7 @@ A review of the `etl/` package's layout and test suite, with a plan to
 restructure the first and cull the second. Reviewed at `a62787e`,
 re-checked against `f39d600` (v0.5.4, 2026-10-12), against `101d4a1`
 (v0.5.8, 2026-11-19), against `3b41fb9` (2026-11-22), and again against
-`d82ecbf` (v0.6.1, 2026-11-30). Steps 0 to 2 are done (2026-12-01).
+`d82ecbf` (v0.6.1, 2026-11-30). Steps 0 to 4 are done (2026-12-01).
 No other step has started.
 
 Line numbers in P7, P8, P10, and the "Re-check at `d82ecbf`" section
@@ -949,6 +949,15 @@ the registry's set lookup.
    "Gaps nothing checks today".
 
 Expected result: about 240 functions, coverage at 98% or higher.
+
+Done (2026-12-01): 223 functions and 528 cases, with branch coverage
+at 99%. The gap rows cover lines no test ran before, and no module
+lost a line. Every blind row in "Checks that must not lapse" and
+Appendix F fails when the code it guards is broken. A few KEEP tests
+of the same shape became rows of their group's table. `entry()` and
+`template()` live in `tests/normalize/entries.py`, and pytest has
+`pythonpath = ["."]` so tests can import them. None of the gap tests
+found a bug.
 
 ### Phase 3: restructure the source
 
