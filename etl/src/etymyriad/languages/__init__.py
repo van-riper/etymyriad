@@ -5,9 +5,7 @@ from etymyriad.languages._membership import is_known_language
 from etymyriad.languages._model import Language, LanguageKind, LanguageSet
 from etymyriad.languages._registry import (
     SNAPSHOT_PATH,
-    canonical_code,
     default_registry,
-    get_language_set,
     is_reconstructed_code,
     resolve_language,
     split_variety,
@@ -20,9 +18,7 @@ __all__ = [
     "Language",
     "LanguageKind",
     "LanguageSet",
-    "canonical_code",
     "default_registry",
-    "get_language_set",
     "is_known_language",
     "is_reconstructed_code",
     "resolve_language",

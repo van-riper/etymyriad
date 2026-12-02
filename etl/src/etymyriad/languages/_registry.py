@@ -211,17 +211,6 @@ def resolve_language(raw_code: str) -> Language | None:
     return default_registry().resolve(raw_code)
 
 
-def get_language_set(code: SetCode) -> LanguageSet | None:
-    """Return the committed snapshot's set with exactly this code."""
-    return default_registry().get_set(code)
-
-
-def canonical_code(raw_code: str) -> LanguageCode:
-    """Return the canonical code, or `raw_code` when it is unknown."""
-    language = resolve_language(raw_code)
-    return raw_code if language is None else language.code
-
-
 def split_variety(raw_code: str) -> tuple[LanguageCode, LanguageCode | None]:
     """Split a code into the language holding its entries and its variety.
 
