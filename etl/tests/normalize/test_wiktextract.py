@@ -1,103 +1,104 @@
 """Tests for decoding raw entries into the fields the normalizer reads."""
 
 import json
-from typing import TYPE_CHECKING
 
 import msgspec
+import pytest
 
 from etymyriad.normalize import WiktextractEntry, field_paths
 
-if TYPE_CHECKING:
-    from collections.abc import Mapping
 
-
-def _trimmed(raw: Mapping[str, object]) -> dict[str, object]:
-    """Decode a raw entry into the Struct and encode it back out.
-
-    Returns:
-        The entry as `filter` would write it.
-    """
-    entry = msgspec.json.decode(json.dumps(raw), type=WiktextractEntry)
-    return json.loads(msgspec.json.encode(entry))
-
-
-def test_decoding_drops_undeclared_keys() -> None:
-    """Top-level fields the Struct doesn't declare are dropped."""
-    entry = {
-        "word": "aqua",
-        "lang_code": "la",
-        "translations": [{"word": "water"}],
-        "sounds": [{"ipa": "/a.kwa/"}],
-    }
-    assert _trimmed(entry) == {"word": "aqua", "lang_code": "la"}
-
-
-def test_decoding_trims_nested_structs() -> None:
-    """Senses, form_of, and templates keep only their declared keys."""
-    entry = {
-        "word": "wines",
-        "lang_code": "en",
-        "senses": [
+@pytest.mark.parametrize(
+    ("raw", "trimmed"),
+    [
+        pytest.param(
             {
-                "glosses": ["plural of wine"],
-                "tags": ["form-of", "plural"],
-                "form_of": [{"word": "wine", "extra": "x"}],
-                "senseid": ["en:plural"],
-                "examples": [{"text": "two wines"}],
-            }
-        ],
-        "etymology_templates": [
+                "word": "aqua",
+                "lang_code": "la",
+                "translations": [{"word": "water"}],
+                "sounds": [{"ipa": "/a.kwa/"}],
+            },
+            {"word": "aqua", "lang_code": "la"},
+            id="undeclared-top-level-keys",
+        ),
+        pytest.param(
             {
-                "name": "inh",
-                "args": {"1": "en", "2": "enm", "3": "wyn"},
-                "expansion": "Middle English wyn",
-            }
-        ],
-    }
-    assert _trimmed(entry) == {
-        "word": "wines",
-        "lang_code": "en",
-        "senses": [
-            {
-                "glosses": ["plural of wine"],
-                "tags": ["form-of", "plural"],
-                "form_of": [{"word": "wine"}],
-                "senseid": ["en:plural"],
-            }
-        ],
-        "etymology_templates": [
-            {"name": "inh", "args": {"1": "en", "2": "enm", "3": "wyn"}}
-        ],
-    }
-
-
-def test_decoding_trims_descendants_at_every_depth() -> None:
-    """Nested descendants lists are trimmed at every depth."""
-    entry = {
-        "word": "aqua",
-        "lang_code": "la",
-        "descendants": [
-            {
-                "word": "acqua",
-                "lang_code": "it",
-                "tags": ["inherited"],
-                "descendants": [
-                    {"word": "acqua", "lang_code": "scn", "raw_tags": ["r"]}
+                "word": "wines",
+                "lang_code": "en",
+                "senses": [
+                    {
+                        "glosses": ["plural of wine"],
+                        "tags": ["form-of", "plural"],
+                        "form_of": [{"word": "wine", "extra": "x"}],
+                        "senseid": ["en:plural"],
+                        "examples": [{"text": "two wines"}],
+                    }
                 ],
-            }
-        ],
-    }
-    assert _trimmed(entry) == {
-        "word": "aqua",
-        "lang_code": "la",
-        "descendants": [
+                "etymology_templates": [
+                    {
+                        "name": "inh",
+                        "args": {"1": "en", "2": "enm", "3": "wyn"},
+                        "expansion": "Middle English wyn",
+                    }
+                ],
+            },
             {
-                "word": "acqua",
-                "lang_code": "it",
-                "descendants": [{"word": "acqua", "lang_code": "scn"}],
-            }
-        ],
-    }
+                "word": "wines",
+                "lang_code": "en",
+                "senses": [
+                    {
+                        "glosses": ["plural of wine"],
+                        "tags": ["form-of", "plural"],
+                        "form_of": [{"word": "wine"}],
+                        "senseid": ["en:plural"],
+                    }
+                ],
+                "etymology_templates": [
+                    {"name": "inh", "args": {"1": "en", "2": "enm", "3": "wyn"}}
+                ],
+            },
+            id="nested-structs",
+        ),
+        pytest.param(
+            {
+                "word": "aqua",
+                "lang_code": "la",
+                "descendants": [
+                    {
+                        "word": "acqua",
+                        "lang_code": "it",
+                        "tags": ["inherited"],
+                        "descendants": [
+                            {
+                                "word": "acqua",
+                                "lang_code": "scn",
+                                "raw_tags": ["r"],
+                            }
+                        ],
+                    }
+                ],
+            },
+            {
+                "word": "aqua",
+                "lang_code": "la",
+                "descendants": [
+                    {
+                        "word": "acqua",
+                        "lang_code": "it",
+                        "descendants": [{"word": "acqua", "lang_code": "scn"}],
+                    }
+                ],
+            },
+            id="descendants-at-every-depth",
+        ),
+    ],
+)
+def test_decoding_keeps_only_declared_keys(
+    raw: dict[str, object], trimmed: dict[str, object]
+) -> None:
+    """Decoding drops every key the Struct doesn't declare, at any depth."""
+    entry = msgspec.json.decode(json.dumps(raw), type=WiktextractEntry)
+    assert json.loads(msgspec.json.encode(entry)) == trimmed
 
 
 def test_field_paths_list_every_field_the_struct_reads() -> None:

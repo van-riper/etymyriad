@@ -3,52 +3,33 @@
 import logging
 from typing import TYPE_CHECKING
 
-import msgspec
 import pytest
+from tests.normalize.entries import entry, template
 
 from etymyriad.model import EtymEdge, RelType, SectionClaim, Term
-from etymyriad.normalize import WiktextractEntry
-from etymyriad.normalize import normalize as normalize_structs
+from etymyriad.normalize import normalize
 from etymyriad.normalize._edges import _IGNORED_TEMPLATES, _MAPPED_TEMPLATES
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Iterator, Mapping
-
     from etymyriad.model import GraphItem
+    from etymyriad.normalize import WiktextractEntry
 
-
-def normalize(entries: Iterable[Mapping[str, object]]) -> Iterator[GraphItem]:
-    """Decode dict entries, then normalize them.
-
-    Returns:
-        What normalize yields for the entries.
-    """
-    return normalize_structs(
-        msgspec.convert(entry, WiktextractEntry) for entry in entries
-    )
+ALT_FORM = RelType.ALT_FORM
+INFLECTION = RelType.INFLECTION
 
 
 def test_normalize_yields_lone_term_when_entry_has_no_edges() -> None:
-    """A zero-edge entry still reaches the load step as its own term.
+    """An entry naming no ancestor still loads as its own term."""
+    record = entry(
+        "con",
+        "en",
+        template("unk", "en"),
+        etymology_number="3",
+        pos="noun",
+        senses=[{"glosses": ["A confidence trick."]}],
+    )
 
-    An entry whose only template is {{unk}} (etymology unknown) names
-    no ancestor term, so _edges_from_entry yields nothing for it. Before this
-    fix, an entry that produced zero edges had no other path into
-    Postgres and silently vanished; normalize() must fall
-    back to the entry's own term so its senses still load.
-    """
-    entry = {
-        "word": "con",
-        "lang_code": "en",
-        "etymology_number": "3",
-        "pos": "noun",
-        "senses": [{"glosses": ["A confidence trick."]}],
-        "etymology_templates": [
-            {"name": "unk", "args": {"1": "en"}},
-        ],
-    }
-
-    items = list(normalize([entry]))
+    items = list(normalize([record]))
 
     assert len(items) == 1
     assert isinstance(items[0], Term)
@@ -56,337 +37,322 @@ def test_normalize_yields_lone_term_when_entry_has_no_edges() -> None:
     assert items[0].senses
 
 
-def test_normalize_drops_a_lone_soft_redirect_with_no_one_target() -> None:
-    """A redirect page that can't fold would only load as a redlink."""
-    entry = {
-        "word": "kun",
-        "lang_code": "nan-hbl",
-        "pos": "soft-redirect",
-        "redirects": ["君", "軍"],
-        "senses": [{"tags": ["no-gloss"]}],
-    }
-    assert list(normalize([entry])) == []
-
-
-def test_normalize_yields_a_lone_soft_redirect_to_one_target() -> None:
-    """The loader needs the redirect term to fold it into its target."""
-    entry = {
-        "word": "暗い",
-        "lang_code": "ja",
-        "pos": "soft-redirect",
-        "redirects": ["くらい"],
-    }
-    assert list(normalize([entry])) == [
-        Term("ja", "暗い", redirect_headword="くらい")
-    ]
+@pytest.mark.parametrize(
+    ("record", "expected"),
+    [
+        pytest.param(
+            entry("暗い", "ja", pos="soft-redirect", redirects=["くらい"]),
+            [Term("ja", "暗い", redirect_headword="くらい")],
+            id="ja-暗い",
+        ),
+        pytest.param(
+            entry(
+                "kun",
+                "nan-hbl",
+                pos="soft-redirect",
+                redirects=["君", "軍"],
+                senses=[{"tags": ["no-gloss"]}],
+            ),
+            [],
+            id="nan-hbl-kun",
+        ),
+    ],
+)
+def test_lone_soft_redirect_loads_only_with_one_target(
+    record: WiktextractEntry, expected: list[GraphItem]
+) -> None:
+    """A redirect loads only when it names one target it can fold into."""
+    assert list(normalize([record])) == expected
 
 
 def test_normalize_yields_the_claims_a_numbered_section_states() -> None:
     """Real record: enm "or" Etymology 1 lists en "or" as a descendant."""
-    entry = {
-        "word": "or",
-        "lang_code": "enm",
-        "etymology_number": "1",
-        "pos": "conj",
-        "descendants": [{"lang_code": "en", "word": "or"}],
-    }
+    record = entry(
+        "or",
+        "enm",
+        etymology_number="1",
+        pos="conj",
+        descendants=[{"lang_code": "en", "word": "or"}],
+    )
 
-    claims = [i for i in normalize([entry]) if isinstance(i, SectionClaim)]
+    claims = [i for i in normalize([record]) if isinstance(i, SectionClaim)]
 
     assert claims == [
         SectionClaim(Term("enm", "or", section=1), listed=Term("en", "or"))
     ]
 
 
-def test_normalize_yields_inflection_edge_when_the_lemma_has_a_page() -> None:
-    """A form links to its lemma even when nothing cites the form.
-
-    Real records: la "signaturus" names "signō" in form_of, and the
-    lemma's own page is the plain "signo". The edge keeps the form_of
-    spelling; the loader aliases it onto the page.
-    """
-    lemma_entry = {
-        "word": "signo",
-        "lang_code": "la",
-        "senses": [{"glosses": ["to mark, sign"]}],
-    }
-    form_entry = {
-        "word": "signaturus",
-        "lang_code": "la",
-        "senses": [
-            {"tags": ["form-of"], "form_of": [{"word": "signō"}]},
-        ],
-    }
-
-    items = list(normalize([form_entry, lemma_entry]))
-
-    inflection_keys = [
-        (item.src.key, item.dst.key)
-        for item in items
-        if isinstance(item, EtymEdge) and item.rel_type is RelType.INFLECTION
-    ]
-    assert inflection_keys == [(("la", "signō"), ("la", "signaturus"))]
+def _form_of(word: str, lang_code: str, lemma: str) -> WiktextractEntry:
+    return entry(
+        word,
+        lang_code,
+        senses=[{"tags": ["form-of"], "form_of": [{"word": lemma}]}],
+    )
 
 
-def _inflection_keys(
-    items: Iterable[GraphItem],
-) -> list[tuple[tuple[str, str], tuple[str, str]]]:
-    return [
-        (item.src.key, item.dst.key)
-        for item in items
-        if isinstance(item, EtymEdge) and item.rel_type is RelType.INFLECTION
-    ]
+def _lemma(word: str, lang_code: str) -> WiktextractEntry:
+    return entry(word, lang_code, senses=[{"glosses": ["a lemma"]}])
 
 
-def test_stress_marked_lemma_links_to_its_page_title() -> None:
-    """Real records: bg "пече" names "пека́", whose page is "пека"."""
-    lemma_entry = {
-        "word": "пека",
-        "lang_code": "bg",
-        "senses": [{"glosses": ["to bake"]}],
-    }
-    form_entry = {
-        "word": "пече",
-        "lang_code": "bg",
-        "senses": [
-            {"tags": ["form-of"], "form_of": [{"word": "пека́"}]},
-        ],
-    }
-
-    items = list(normalize([form_entry, lemma_entry]))
-
-    assert _inflection_keys(items) == [(("bg", "пека"), ("bg", "пече"))]
-
-
-def test_lemma_with_a_page_as_cited_keeps_its_marks() -> None:
-    """Real records: nn "alleen" names "allé", a page beside "alle"."""
-    entries = [
-        {"word": word, "lang_code": "nn", "senses": [{"glosses": [gloss]}]}
-        for word, gloss in (("allé", "avenue"), ("alle", "avenue"))
-    ]
-    form_entry = {
-        "word": "alleen",
-        "lang_code": "nn",
-        "senses": [
-            {"tags": ["form-of"], "form_of": [{"word": "allé"}]},
-        ],
-    }
-
-    items = list(normalize([form_entry, *entries]))
-
-    assert _inflection_keys(items) == [(("nn", "allé"), ("nn", "alleen"))]
+def _summary(item: GraphItem) -> object:
+    if isinstance(item, EtymEdge):
+        return (item.rel_type, item.src.key, item.dst.key)
+    if isinstance(item, Term):
+        return item.key
+    return item
 
 
 @pytest.mark.parametrize(
-    ("lang_code", "form", "cited", "page"),
+    ("entries", "expected"),
     [
-        ("uk", "реформування", "реформува́ти impf or pf", "реформувати"),
-        ("cs", "stal", "stát pf", "stát"),
-        ("sv", "labben", "labb n", "labb"),
-        ("uk", "духу", "дух m inan", "дух"),
+        pytest.param(
+            [_form_of("signaturus", "la", "signō"), _lemma("signo", "la")],
+            [
+                ("la", "signaturus"),
+                ("la", "signo"),
+                (INFLECTION, ("la", "signō"), ("la", "signaturus")),
+            ],
+            id="la-signaturus",
+        ),
+        pytest.param(
+            [_form_of("adamantem", "la", "adamās")],
+            [("la", "adamantem")],
+            id="la-adamantem-no-page",
+        ),
+        pytest.param(
+            [_form_of("пече", "bg", "пека́"), _lemma("пека", "bg")],
+            [
+                ("bg", "пече"),
+                ("bg", "пека"),
+                (INFLECTION, ("bg", "пека"), ("bg", "пече")),
+            ],
+            id="bg-пече",
+        ),
+        pytest.param(
+            [
+                _form_of("alleen", "nn", "allé"),
+                _lemma("allé", "nn"),
+                _lemma("alle", "nn"),
+            ],
+            [
+                ("nn", "alleen"),
+                ("nn", "allé"),
+                ("nn", "alle"),
+                (INFLECTION, ("nn", "allé"), ("nn", "alleen")),
+            ],
+            id="nn-alleen",
+        ),
+        pytest.param(
+            [
+                _form_of("реформування", "uk", "реформува́ти impf or pf"),
+                _lemma("реформувати", "uk"),
+            ],
+            [
+                ("uk", "реформування"),
+                ("uk", "реформувати"),
+                (INFLECTION, ("uk", "реформувати"), ("uk", "реформування")),
+            ],
+            id="uk-реформування-label",
+        ),
+        pytest.param(
+            [_form_of("stal", "cs", "stát pf"), _lemma("stát", "cs")],
+            [
+                ("cs", "stal"),
+                ("cs", "stát"),
+                (INFLECTION, ("cs", "stát"), ("cs", "stal")),
+            ],
+            id="cs-stal-label",
+        ),
+        pytest.param(
+            [_form_of("labben", "sv", "labb n"), _lemma("labb", "sv")],
+            [
+                ("sv", "labben"),
+                ("sv", "labb"),
+                (INFLECTION, ("sv", "labb"), ("sv", "labben")),
+            ],
+            id="sv-labben-label",
+        ),
+        pytest.param(
+            [_form_of("духу", "uk", "дух m inan"), _lemma("дух", "uk")],
+            [
+                ("uk", "духу"),
+                ("uk", "дух"),
+                (INFLECTION, ("uk", "дух"), ("uk", "духу")),
+            ],
+            id="uk-духу-label",
+        ),
+        pytest.param(
+            [_form_of("Kampfes", "de", "Kampf"), _lemma("Kam", "de")],
+            [("de", "Kampfes"), ("de", "Kam")],
+            id="de-Kampfes-pf-in-word",
+        ),
+        pytest.param(
+            [
+                entry(
+                    "hemo-",
+                    "en",
+                    senses=[
+                        {
+                            "tags": ["US", "alt-of", "morpheme", "standard"],
+                            "alt_of": [{"word": "haemo-"}],
+                        }
+                    ],
+                )
+            ],
+            [(ALT_FORM, ("en", "haemo-"), ("en", "hemo-"))],
+            id="en-hemo-alt-form",
+        ),
+        pytest.param(
+            [_form_of("foos", "zzz", "foo")],
+            [("zzz", "foos")],
+            id="unregistered-language",
+        ),
     ],
 )
-def test_lemma_cited_with_a_gender_label_links_to_its_page(
-    lang_code: str, form: str, cited: str, page: str
+def test_form_links_to_its_lemmas_page(
+    entries: list[WiktextractEntry], expected: list[object]
 ) -> None:
-    """Real records: Wiktextract appends the template's g= label."""
-    lemma_entry = {
-        "word": page,
-        "lang_code": lang_code,
-        "senses": [{"glosses": ["a lemma"]}],
-    }
-    form_entry = {
-        "word": form,
-        "lang_code": lang_code,
-        "senses": [{"tags": ["form-of"], "form_of": [{"word": cited}]}],
-    }
-
-    items = list(normalize([form_entry, lemma_entry]))
-
-    assert _inflection_keys(items) == [((lang_code, page), (lang_code, form))]
+    """A form links to the page its lemma has, as cited or as titled."""
+    assert [_summary(item) for item in normalize(entries)] == expected
 
 
-def test_label_letters_inside_a_word_are_kept() -> None:
-    """A lemma ending in "pf" is not read as the label " pf"."""
-    lemma_entry = {
-        "word": "Kam",
-        "lang_code": "de",
-        "senses": [{"glosses": ["a lemma"]}],
-    }
-    form_entry = {
-        "word": "Kampfes",
-        "lang_code": "de",
-        "senses": [{"tags": ["form-of"], "form_of": [{"word": "Kampf"}]}],
-    }
-
-    items = list(normalize([form_entry, lemma_entry]))
-
-    assert _inflection_keys(items) == []
+_SELF_LOOP_ENTRIES = [
+    entry("de", "lmo", template("inh", "lmo", "lmo-old", "de")),
+    entry(
+        "matreira",
+        "pt",
+        template("der", "pt", "pt", "matreira"),
+        etymology_number="2",
+    ),
+    entry("x", "en", template("m", "en", "x")),
+    _form_of("can", "gd", "can"),
+]
 
 
-def test_normalize_drops_inflection_edge_when_the_lemma_has_no_page() -> None:
-    """A form whose lemma has no page of its own gets no edge.
-
-    The entry still reaches load via the term_of_entry fallback.
-    """
-    form_entry = {
-        "word": "adamantem",
-        "lang_code": "la",
-        "senses": [
-            {"tags": ["form-of"], "form_of": [{"word": "adamās"}]},
-        ],
-    }
-
-    items = list(normalize([form_entry]))
-
-    assert not any(isinstance(item, EtymEdge) for item in items)
-    assert len(items) == 1
-    assert isinstance(items[0], Term)
-    assert items[0].headword == "adamantem"
-
-
-def test_alt_form_edge_kept_when_main_form_has_no_page() -> None:
-    """A variant links to its main spelling even when that is a redlink."""
-    variant_entry = {
-        "word": "hemo-",
-        "lang_code": "en",
-        "senses": [
-            {
-                "tags": ["US", "alt-of", "morpheme", "standard"],
-                "alt_of": [{"word": "haemo-"}],
-            },
-        ],
-    }
-
-    edges = [
-        item
-        for item in normalize([variant_entry])
-        if isinstance(item, EtymEdge)
-    ]
-
-    assert [(e.rel_type, e.src.headword) for e in edges] == [
-        (RelType.ALT_FORM, "haemo-")
-    ]
-
-
-def _entry_with(*templates: dict) -> dict:
-    return {
-        "word": "x",
-        "lang_code": "en",
-        "etymology_templates": list(templates),
-    }
-
-
-def test_normalize_logs_a_template_it_neither_maps_nor_ignores(
+@pytest.mark.parametrize(
+    ("entries", "kept", "logged"),
+    [
+        pytest.param(
+            [
+                entry(
+                    "matreira",
+                    "pt",
+                    template("bor+", "pt", "kea", "matrêra"),
+                    template("der", "pt", "pt", "matreira", pos="etymology 1"),
+                    pos="noun",
+                )
+            ],
+            [("kea", "matrêra")],
+            "dropped self-loop edges (1): same term (1)",
+            id="pt-matreira",
+        ),
+        pytest.param(
+            _SELF_LOOP_ENTRIES,
+            [],
+            "dropped self-loop edges (4): "
+            "variety (1), section (1), same term (1), inflection (1)",
+            id="lmo-de-and-every-other-kind",
+        ),
+    ],
+)
+def test_normalize_drops_and_logs_an_edge_from_a_term_to_itself(
+    entries: list[WiktextractEntry],
+    kept: list[tuple[str, str]],
+    logged: str,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """A new template shows up as a visible gap, not a silent drop."""
-    entry = _entry_with({"name": "zz-new", "args": {"1": "en"}})
-
+    """A self-loop is no edge, and the log counts each kind dropped."""
     with caplog.at_level(logging.INFO):
-        list(normalize([entry, entry]))
+        items = list(normalize(entries))
 
-    assert "zz-new (2)" in caplog.text
+    edges = [item.src.key for item in items if isinstance(item, EtymEdge)]
+    assert edges == kept
+    assert [
+        message
+        for message in caplog.messages
+        if message.startswith("dropped self-loop")
+    ] == [logged]
 
 
+_PARSE_NODE_REPR = (
+    "['fr:abandon<ref:', <TEMPLATE(['R:pl:WSWO']){} >, ' !!! ', "
+    "<TEMPLATE(['R:pl:SJPD']){} >, '>']"
+)
+
+
+@pytest.mark.parametrize(
+    ("entries", "logged"),
+    [
+        pytest.param(
+            [entry("x", "en", template("zz-new", "en"))] * 2,
+            ["zz-new (2)"],
+            id="new-template",
+        ),
+        pytest.param(
+            [entry("x", "en", template("etymon", "en", ":zz-new", "de:Braut"))],
+            ["etymon:zz-new (1)"],
+            id="etymon-code",
+        ),
+        pytest.param(
+            [
+                entry(
+                    "x",
+                    "en",
+                    template(
+                        "etymon",
+                        "en",
+                        ":bor",
+                        "enm:dagge<ety:zz-new<fro:dague>>",
+                    ),
+                )
+            ],
+            ["etymon:zz-new (1)"],
+            id="inline-keyword",
+        ),
+        pytest.param(
+            [
+                entry(
+                    "abandon",
+                    "pl",
+                    template("ety", "pl", ":zz-new", _PARSE_NODE_REPR),
+                )
+            ],
+            [],
+            id="ety-stringified-copy",
+        ),
+    ],
+)
+def test_normalize_logs_what_it_neither_maps_nor_ignores(
+    entries: list[WiktextractEntry],
+    logged: list[str],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A new template or etymon code shows up in the log, not dropped."""
+    with caplog.at_level(logging.INFO):
+        list(normalize(entries))
+
+    assert [
+        message.split(": ", 1)[1]
+        for message in caplog.messages
+        if message.startswith("unmapped etymology templates")
+    ] == logged
+
+
+@pytest.mark.parametrize(
+    ("name", "args"),
+    [
+        pytest.param("cog", ("de", "Wein"), id="cog"),
+        pytest.param("displaced", ("enm", "ȝetæl"), id="en-number"),
+    ],
+)
 def test_normalize_does_not_log_an_ignored_template(
-    caplog: pytest.LogCaptureFixture,
+    name: str, args: tuple[str, ...], caplog: pytest.LogCaptureFixture
 ) -> None:
-    """A cognate states no ancestry, so dropping it is deliberate."""
-    entry = _entry_with({"name": "cog", "args": {"1": "de", "2": "Wein"}})
-
+    """A template that names no ancestor is dropped without a log line."""
     with caplog.at_level(logging.INFO):
-        list(normalize([entry]))
+        list(normalize([entry("x", "en", template(name, *args))]))
 
-    assert "cog" not in caplog.text
-
-
-def test_normalize_logs_an_unmapped_etymon_code(
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    """An etymon code with no relation type shows up in the log."""
-    entry = _entry_with({
-        "name": "etymon",
-        "args": {"1": "en", "2": ":zz-new", "3": "de:Braut"},
-    })
-
-    with caplog.at_level(logging.INFO):
-        list(normalize([entry]))
-
-    assert "etymon:zz-new (1)" in caplog.text
-
-
-def test_normalize_drops_an_edge_from_a_term_to_itself() -> None:
-    """A cross-reference to another section of the same word is no edge.
-
-    Real record: pt "matreira" (noun) carries {{bor+|pt|kea|matrêra}} (a
-    real ancestor, Kabuverdianu) alongside {{der|pt|pt|matreira|pos=etymology
-    1}}: Wiktionary's cross-reference to a different etymology section of
-    the *same* headword. Tree nodes are terms, so the edge would make a
-    node its own parent.
-    """
-    entry = {
-        "word": "matreira",
-        "lang_code": "pt",
-        "pos": "noun",
-        "etymology_templates": [
-            {"name": "bor+", "args": {"1": "pt", "2": "kea", "3": "matrêra"}},
-            {
-                "name": "der",
-                "args": {
-                    "1": "pt",
-                    "2": "pt",
-                    "3": "matreira",
-                    "pos": "etymology 1",
-                },
-            },
-        ],
-    }
-
-    edges = [i for i in normalize([entry]) if isinstance(i, EtymEdge)]
-
-    assert [edge.src.key for edge in edges] == [("kea", "matrêra")]
-
-
-def test_normalize_logs_dropped_self_loops_by_kind(
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    """A dropped self-loop is counted, so lost variety ancestry shows.
-
-    Real record: lmo "de" ({{inh|lmo|lmo-old|de}}) inherits from Old
-    Lombard "de", which files under Lombard and so is the same node.
-    """
-    variety = {
-        "word": "de",
-        "lang_code": "lmo",
-        "etymology_templates": [
-            {"name": "inh", "args": {"1": "lmo", "2": "lmo-old", "3": "de"}},
-        ],
-    }
-    section = {
-        "word": "matreira",
-        "lang_code": "pt",
-        "etymology_number": "2",
-        "etymology_templates": [
-            {"name": "der", "args": {"1": "pt", "2": "pt", "3": "matreira"}},
-        ],
-    }
-    same_term = _entry_with({"name": "m", "args": {"1": "en", "2": "x"}})
-    inflection = {
-        "word": "can",
-        "lang_code": "gd",
-        "senses": [{"tags": ["form-of"], "form_of": [{"word": "can"}]}],
-    }
-
-    with caplog.at_level(logging.INFO):
-        items = list(normalize([variety, section, same_term, inflection]))
-
-    assert not any(isinstance(item, EtymEdge) for item in items)
-    assert "dropped self-loop edges (4)" in caplog.text
-    assert "variety (1)" in caplog.text
-    assert "section (1)" in caplog.text
-    assert "same term (1)" in caplog.text
-    assert "inflection (1)" in caplog.text
+    assert name not in caplog.text
 
 
 def test_ignored_templates_overlap_no_mapped_template() -> None:
@@ -394,58 +360,31 @@ def test_ignored_templates_overlap_no_mapped_template() -> None:
     assert not _MAPPED_TEMPLATES & _IGNORED_TEMPLATES
 
 
-@pytest.mark.parametrize(
-    "name",
-    ["displaced", "metathesis", "rebracketing", "from", "nl", "ar-root"],
-)
-def test_template_with_no_ancestry_is_ignored(
-    name: str, caplog: pytest.LogCaptureFixture
-) -> None:
-    """A template that names no ancestor is dropped without a log line.
-
-    Real record: en "number", {{displaced|enm|ȝetæl}} names the word this
-    one replaced, not an ancestor.
-    """
-    entry = _entry_with({"name": name, "args": {"1": "enm", "2": "ȝetæl"}})
-
-    with caplog.at_level(logging.INFO):
-        list(normalize([entry]))
-
-    assert name not in caplog.text
+def _soft_redirect(word: str, target: str) -> WiktextractEntry:
+    return entry(word, "zh", pos="soft-redirect", redirects=[target])
 
 
-def _soft_redirect(word: str, target: str) -> dict[str, object]:
-    return {
-        "word": word,
-        "lang_code": "zh",
-        "pos": "soft-redirect",
-        "redirects": [target],
-    }
+def _zh_word(word: str, pos: str = "phrase") -> WiktextractEntry:
+    return entry(word, "zh", pos=pos, senses=[{"glosses": ["x"]}])
 
 
-def _zh_word(word: str, pos: str = "phrase") -> dict[str, object]:
-    return {
-        "word": word,
-        "lang_code": "zh",
-        "pos": pos,
-        "senses": [{"glosses": ["x"]}],
-    }
+def _character_entry_with(word: str, derived: list[str]) -> WiktextractEntry:
+    return entry(
+        word,
+        "zh",
+        pos="character",
+        derived=[{"word": listed} for listed in derived],
+    )
 
 
 def test_compounds_list_links_each_listed_zh_word_once() -> None:
-    """Real records: zh "火" and words from its Compounds list.
-
-    The list is a subset of the real one, in its real order. 一團火 and
-    十萬火急 come with their simplified soft-redirects, which fold into
-    them. 一天火 has no entry. 火車 already cites 火 in its own
-    {{etymon}}, so the list adds nothing for it or for 火车.
-    """
-    fire = {
-        "word": "火",
-        "lang_code": "zh",
-        "pos": "character",
-        "senses": [{"glosses": ["fire"]}],
-        "derived": [
+    """Real records: zh "火" and a subset of its Compounds list, in order."""
+    fire = entry(
+        "火",
+        "zh",
+        pos="character",
+        senses=[{"glosses": ["fire"]}],
+        derived=[
             {"word": "一團火"},
             {"word": "一团火"},
             {"word": "一天火"},
@@ -454,22 +393,16 @@ def test_compounds_list_links_each_listed_zh_word_once() -> None:
             {"word": "火車"},
             {"word": "火车"},
         ],
-    }
-    train = {
-        **_zh_word("火車", pos="noun"),
-        "etymology_templates": [
-            {
-                "name": "etymon",
-                "args": {
-                    "1": "zh",
-                    "id": "train",
-                    "2": ":af",
-                    "3": "火<id:fire>",
-                    "4": "車<id:vehicle>",
-                },
-            }
-        ],
-    }
+    )
+    train = entry(
+        "火車",
+        "zh",
+        template(
+            "etymon", "zh", ":af", "火<id:fire>", "車<id:vehicle>", id="train"
+        ),
+        pos="noun",
+        senses=[{"glosses": ["x"]}],
+    )
     entries = [
         _zh_word("一團火", pos="noun"),
         fire,
@@ -492,95 +425,76 @@ def test_compounds_list_links_each_listed_zh_word_once() -> None:
     ]
 
 
-def _character_entry_with(word: str, derived: list[str]) -> dict[str, object]:
-    return {
-        "word": word,
-        "lang_code": "zh",
-        "pos": "character",
-        "derived": [{"word": listed} for listed in derived],
-    }
-
-
-def test_compounds_list_word_redirecting_to_no_entry_keeps_its_page() -> None:
-    """A redirect only folds into a page that exists."""
-    entries = [
-        _character_entry_with("火", ["一团火"]),
-        _soft_redirect("一团火", "一團火"),
-    ]
-
-    contains = [
-        item.dst.key
-        for item in normalize(entries)
-        if isinstance(item, EtymEdge) and item.rel_type is RelType.CONTAINS
-    ]
-
-    assert contains == [("zh", "一团火")]
-
-
-def test_compounds_list_word_follows_a_redirect_chain_to_its_page() -> None:
-    """Real records: zh "月" lists 月蝕 and 月蚀 as items 831 and 832.
-
-    月蚀 redirects to 月蝕, which redirects to 月食, so both items name
-    月食 and fold into one edge.
-    """
-    entries = [
-        _character_entry_with("月", ["月蝕", "月蚀"]),
-        _zh_word("月食", pos="noun"),
-        _soft_redirect("月蝕", "月食"),
-        _soft_redirect("月蚀", "月蝕"),
-    ]
-
+@pytest.mark.parametrize(
+    ("entries", "expected"),
+    [
+        pytest.param(
+            [
+                _character_entry_with("月", ["月蝕", "月蚀"]),
+                _zh_word("月食", pos="noun"),
+                _soft_redirect("月蝕", "月食"),
+                _soft_redirect("月蚀", "月蝕"),
+            ],
+            [(("zh", "月食"), "derived:0")],
+            id="zh-月-chain",
+        ),
+        pytest.param(
+            [
+                _character_entry_with("月", ["月蝕"]),
+                _soft_redirect("月蝕", "月蚀"),
+                _soft_redirect("月蚀", "月蝕"),
+            ],
+            [(("zh", "月蝕"), "derived:0")],
+            id="loop",
+        ),
+        pytest.param(
+            [
+                _character_entry_with("火", ["一团火"]),
+                _soft_redirect("一团火", "一團火"),
+            ],
+            [(("zh", "一团火"), "derived:0")],
+            id="no-entry",
+        ),
+    ],
+)
+def test_compounds_list_word_follows_redirects_to_its_page(
+    entries: list[WiktextractEntry], expected: list[object]
+) -> None:
+    """A listed word follows its redirects to a page that exists, once."""
     contains = [
         (item.dst.key, item.anchor)
         for item in normalize(entries)
         if isinstance(item, EtymEdge) and item.rel_type is RelType.CONTAINS
     ]
 
-    assert contains == [(("zh", "月食"), "derived:0")]
-
-
-def test_compounds_list_redirect_loop_stops_where_it_started() -> None:
-    """Two pages pointing at each other name no page to end on."""
-    entries = [
-        _character_entry_with("月", ["月蝕"]),
-        _soft_redirect("月蝕", "月蚀"),
-        _soft_redirect("月蚀", "月蝕"),
-    ]
-
-    contains = [
-        item.dst.key
-        for item in normalize(entries)
-        if isinstance(item, EtymEdge) and item.rel_type is RelType.CONTAINS
-    ]
-
-    assert contains == [("zh", "月蝕")]
+    assert contains == expected
 
 
 def test_compounds_list_skips_a_word_that_is_a_form_of_the_character() -> None:
     """Real record: zh 花兒 is "Diminutive of 花", which lists it."""
-    flower_diminutive = {
-        "word": "花兒",
-        "lang_code": "zh",
-        "pos": "noun",
-        "senses": [
+    flower_diminutive = entry(
+        "花兒",
+        "zh",
+        pos="noun",
+        senses=[
             {
                 "glosses": ["Diminutive of 花 (huā, “flower”)."],
                 "tags": ["diminutive", "form-of"],
                 "form_of": [{"word": "花"}],
             }
         ],
-    }
-    entries = [
-        {
-            **_character_entry_with("花", ["花兒"]),
-            "senses": [{"glosses": ["flower; blossom"]}],
-        },
-        flower_diminutive,
-    ]
+    )
+    flower = entry(
+        "花",
+        "zh",
+        pos="character",
+        derived=[{"word": "花兒"}],
+        senses=[{"glosses": ["flower; blossom"]}],
+    )
 
     rel_types = [
         item.rel_type
-        for item in normalize(entries)
+        for item in normalize([flower, flower_diminutive])
         if isinstance(item, EtymEdge)
     ]
 

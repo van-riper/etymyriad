@@ -2,133 +2,170 @@
 
 from typing import TYPE_CHECKING
 
-import msgspec
 import pytest
+from tests.normalize.entries import entry
 
 from etymyriad.model import Sense, Term
-from etymyriad.normalize import WiktextractEntry
-from etymyriad.normalize import term_of_entry as term_of_struct
+from etymyriad.normalize import term_of_entry
 from etymyriad.normalize._nodes import _referenced_term
 from etymyriad.normalize._wiktextract import _section_of
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
-
-
-def term_of_entry(entry: Mapping[str, object]) -> Term:
-    """Decode a dict entry, then build its term.
-
-    Returns:
-        The term the entry describes.
-    """
-    return term_of_struct(msgspec.convert(entry, WiktextractEntry))
-
-
-def test_gloss_read_from_first_sense() -> None:
-    """The first sense's first gloss disambiguates homographs."""
-    entry = {
-        "word": "berkō",
-        "lang_code": "gem-pro",
-        "pos": "noun",
-        "senses": [{"glosses": ["birch"]}, {"glosses": ["name of the rune"]}],
-    }
-    term = term_of_entry(entry)
-    assert term.senses[0].gloss == "birch"
+    from etymyriad.normalize import WiktextractEntry
 
 
 @pytest.mark.parametrize(
-    ("senses", "gloss"),
+    ("record", "gloss"),
     [
         pytest.param(
-            [{"glosses": ["More information(eumhun reading)", "一: one"]}],
-            "一: one",
-            id="table before its gloss",
+            entry(
+                "berkō",
+                "gem-pro",
+                pos="noun",
+                senses=[
+                    {"glosses": ["birch"]},
+                    {"glosses": ["name of the rune"]},
+                ],
+            ),
+            "birch",
+            id="gem-pro-berkō",
         ),
         pytest.param(
-            [
-                {"glosses": ["More information"]},
-                {"glosses": ["More information\n* 且:\n(MC reading)", "* 且"]},
-            ],
+            entry("berkō", "gem-pro", pos="noun"), None, id="no-senses"
+        ),
+        pytest.param(
+            entry(
+                "일",
+                "ko",
+                pos="syllable",
+                senses=[
+                    {"glosses": ["More information(eumhun reading)", "一: one"]}
+                ],
+            ),
+            "一: one",
+            id="ko-일",
+        ),
+        pytest.param(
+            entry(
+                "차",
+                "ko",
+                pos="syllable",
+                senses=[
+                    {"glosses": ["More information"]},
+                    {
+                        "glosses": [
+                            "More information\n* 且:\n(MC reading)",
+                            "* 且",
+                        ]
+                    },
+                ],
+            ),
             "* 且",
-            id="table-only sense",
+            id="ko-차",
         ),
     ],
 )
-def test_gloss_skips_a_rendered_reading_table(
-    senses: list[dict[str, list[str]]], gloss: str
+def test_gloss_is_the_first_real_gloss(
+    record: WiktextractEntry, gloss: str | None
 ) -> None:
-    """Real records: ko 일 and 차, whose syllable senses open on a table."""
-    entry = {"word": "일", "lang_code": "ko", "pos": "syllable"}
-    term = term_of_entry({**entry, "senses": senses})
-    assert term.senses[0].gloss == gloss
+    """The first gloss past any rendered reading table, else None."""
+    assert term_of_entry(record).senses[0].gloss == gloss
 
 
-def test_gloss_absent_when_no_senses() -> None:
-    """An entry with no glosses has a null gloss, not an empty string."""
-    entry = {"word": "berkō", "lang_code": "gem-pro", "pos": "noun"}
-    term = term_of_entry(entry)
-    assert term.senses[0].gloss is None
-
-
-def test_proto_own_entry_is_reconstructed_without_star() -> None:
-    """Kaikki stores proto own-entries starless; the -pro code flags them."""
-    entry = {"word": "berkō", "lang_code": "gem-pro", "pos": "noun"}
-    term = term_of_entry(entry)
-    assert term.is_reconstructed is True
-    assert term.headword == "berkō"
-
-
-def test_starred_headword_is_normalized() -> None:
-    """A referenced proto form loses its leading star.
-
-    This unifies it with the own-entry node, not a starred phantom.
-    """
-    entry = {"word": "*berkō", "lang_code": "gem-pro", "pos": "noun"}
-    term = term_of_entry(entry)
-    assert term.headword == "berkō"
-    assert term.is_reconstructed is True
-
-
-def test_plain_headword_is_not_reconstructed() -> None:
-    """A plain headword is not flagged as reconstructed."""
-    entry = {"word": "etymology", "lang_code": "en", "pos": "noun"}
-    term = term_of_entry(entry)
-    assert term.is_reconstructed is False
+@pytest.mark.parametrize(
+    ("record", "expected"),
+    [
+        pytest.param(
+            entry("berkō", "gem-pro", pos="noun"),
+            ("berkō", True),
+            id="gem-pro-berkō",
+        ),
+        pytest.param(
+            entry("*berkō", "gem-pro", pos="noun"),
+            ("berkō", True),
+            id="gem-pro-*berkō",
+        ),
+        pytest.param(
+            entry("etymology", "en", pos="noun"),
+            ("etymology", False),
+            id="en-etymology",
+        ),
+        pytest.param(
+            entry(
+                "frijaz",
+                "gmw-pro",
+                original_title="Reconstruction:Proto-West Germanic/frijaz",
+            ),
+            ("frijaz", True),
+            id="gmw-pro-frijaz",
+        ),
+        pytest.param(
+            entry("raven", "gmq-pro"), ("raven", False), id="gmq-pro-raven"
+        ),
+    ],
+)
+def test_entry_is_reconstructed_by_code_star_or_namespace(
+    record: WiktextractEntry, expected: tuple[str, bool]
+) -> None:
+    """A proto code, a star, or the Reconstruction namespace flags it."""
+    term = term_of_entry(record)
+    assert (term.headword, term.is_reconstructed) == expected
 
 
 def test_headword_strips_wiktextract_pua_markers() -> None:
-    """Wiktextract's own link/nowiki placeholder chars never survive.
-
-    Real record: de "Hackfleisch" appears in the raw dump with a pair of
-    Supplementary Private Use Area-A markers (U+F003F, U+F0041) spliced
-    into the word, Wiktextract's own internal markup for a protected
-    link/nowiki span mid-parse. They have no glyph by definition, so
-    they must be stripped rather than stored.
-    """
-    entry = {
-        "word": "Hack\U000f003ffleisch\U000f0041",
-        "lang_code": "de",
-        "pos": "noun",
-    }
-    term = term_of_entry(entry)
-    assert term.headword == "Hackfleisch"
+    """Real record: de "Hackfleisch", with Wiktextract's PUA markers in it."""
+    record = entry("Hack\U000f003ffleisch\U000f0041", "de", pos="noun")
+    assert term_of_entry(record).headword == "Hackfleisch"
 
 
-def test_referenced_term_drops_whitespace_before_annotation() -> None:
-    """A newline between a term and its "<...>" annotation is not stored.
+@pytest.mark.parametrize(
+    ("raw_lang_code", "raw_term", "headword"),
+    [
+        pytest.param("fa", "هسته\n<t:nucleus>", "هسته", id="fa-هسته‌ای"),
+        pytest.param("la", "exemplum<id:sample>", "exemplum", id="la-exemplum"),
+        pytest.param(
+            "ine-pro", "*tsel-<id:to sneak>", "tsel-", id="gem-pro-stelaną"
+        ),
+        pytest.param("en", "un-<id:reversive>", "un-", id="en-unsoiling"),
+    ],
+)
+def test_referenced_term_drops_its_annotation(
+    raw_lang_code: str, raw_term: str, headword: str
+) -> None:
+    """A trailing "<...>" annotation and the space before it are dropped."""
+    assert _referenced_term(raw_lang_code, raw_term).headword == headword
 
-    Real record: fa "هسته‌ای" cites its ancestor in an {{ety}} template
-    as the term, a newline, then the "<t:nucleus>" annotation.
-    """
-    term = _referenced_term("fa", "هسته\n<t:nucleus>")
-    assert term.headword == "هسته"
 
-
-def test_referenced_provencal_is_not_reconstructed() -> None:
-    """Provençal is "oc-pro", and that "-pro" is no proto marker."""
-    term = _referenced_term("oc-pro", "aire")
-    assert (term.lang_code, term.variety_code) == ("oc", "oc-pro")
-    assert not term.is_reconstructed
+@pytest.mark.parametrize(
+    ("raw_lang_code", "raw_term", "expected"),
+    [
+        pytest.param(
+            "oc-pro",
+            "aire",
+            Term("oc", "aire", variety_code="oc-pro"),
+            id="oc-pro-aire",
+        ),
+        pytest.param(
+            "la-lat",
+            "*aquila",
+            Term("la", "aquila", is_reconstructed=True, variety_code="la-lat"),
+            id="la-lat-aquila",
+        ),
+        pytest.param(
+            "roa-pro",
+            "cantare",
+            Term(
+                "la", "cantare", is_reconstructed=True, variety_code="roa-pro"
+            ),
+            id="roa-pro-cantare",
+        ),
+    ],
+)
+def test_variety_reference_lands_on_the_full_language(
+    raw_lang_code: str, raw_term: str, expected: Term
+) -> None:
+    """A variety files under its full language; oc-pro is no proto code."""
+    assert _referenced_term(raw_lang_code, raw_term) == expected
 
 
 def test_referenced_unknown_proto_code_passes_through() -> None:
@@ -140,28 +177,8 @@ def test_referenced_unknown_proto_code_passes_through() -> None:
 
 def test_entry_lang_code_is_canonicalized() -> None:
     """An entry's own code goes through the registry too."""
-    entry = {"word": "खान्देशी", "lang_code": "khn", "pos": "noun"}
-    assert term_of_entry(entry).lang_code == "ahr"
-
-
-def test_reconstruction_namespace_entry_is_reconstructed() -> None:
-    """A Reconstruction-namespace page is reconstructed, whatever the type.
-
-    Wiktionary types Proto-West Germanic "regular", yet nearly all its
-    pages are reconstructions.
-    """
-    entry = {
-        "word": "frijaz",
-        "lang_code": "gmw-pro",
-        "original_title": "Reconstruction:Proto-West Germanic/frijaz",
-    }
-    assert term_of_entry(entry).is_reconstructed
-
-
-def test_mainspace_entry_of_attested_proto_language_is_not() -> None:
-    """Proto-Norse is attested in runes; its mainspace pages are real."""
-    entry = {"word": "raven", "lang_code": "gmq-pro"}
-    assert not term_of_entry(entry).is_reconstructed
+    record = entry("खान्देशी", "khn", pos="noun")
+    assert term_of_entry(record).lang_code == "ahr"
 
 
 @pytest.mark.parametrize(
@@ -181,31 +198,16 @@ def test_section_of(raw: str | None, expected: int) -> None:
 
 def test_entry_term_carries_its_section() -> None:
     """An entry term carries its etymology section and first sense."""
-    entry = {
-        "lang_code": "en",
-        "word": "bank",
-        "etymology_number": "2",
-        "pos": "noun",
-        "senses": [{"glosses": ["a slope"]}],
-    }
-    assert term_of_entry(entry) == Term(
+    record = entry(
+        "bank",
+        "en",
+        etymology_number="2",
+        pos="noun",
+        senses=[{"glosses": ["a slope"]}],
+    )
+    assert term_of_entry(record) == Term(
         "en",
         "bank",
         section=2,
         senses=(Sense(part_of_speech="noun", gloss="a slope"),),
     )
-
-
-def test_variety_reference_lands_on_the_full_language() -> None:
-    """A variety reference files under its full language."""
-    term = _referenced_term("la-lat", "*aquila")
-    assert term == Term(
-        "la", "aquila", is_reconstructed=True, variety_code="la-lat"
-    )
-
-
-def test_reconstructed_variety_reference_is_reconstructed() -> None:
-    """A "-pro" variety reference is reconstructed under its full language."""
-    term = _referenced_term("roa-pro", "cantare")
-    assert (term.lang_code, term.variety_code) == ("la", "roa-pro")
-    assert term.is_reconstructed

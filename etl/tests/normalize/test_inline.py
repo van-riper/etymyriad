@@ -1,5 +1,7 @@
 """Tests for parsing the <ety:...> chains nested in etymon terms."""
 
+import pytest
+
 from etymyriad.normalize._inline import InlineRelation, inline_relations
 
 
@@ -18,23 +20,31 @@ def test_chain_yields_one_relation_per_hop() -> None:
     ]
 
 
-def test_unprefixed_child_takes_its_parents_language() -> None:
-    """Real record: en "because", enm:bi cause<ety:af<by><cause>>."""
-    raw = "enm:bi cause<ety:af<by><cause>>"
-
-    assert inline_relations(raw, "en") == [
-        InlineRelation("enm", "by", "enm", "bi cause", "af", 1),
-        InlineRelation("enm", "cause", "enm", "bi cause", "af", 2),
-    ]
-
-
-def test_unprefixed_top_level_term_takes_the_default_language() -> None:
-    """Real record: en "a-", ar-<ety:inh<gmw-pro:*uʀ->>."""
-    raw = "ar-<ety:inh<gmw-pro:*uʀ->>"
-
-    assert inline_relations(raw, "enm") == [
-        InlineRelation("gmw-pro", "*uʀ-", "enm", "ar-", "inh", None),
-    ]
+@pytest.mark.parametrize(
+    ("raw", "default_lang", "expected"),
+    [
+        pytest.param(
+            "enm:bi cause<ety:af<by><cause>>",
+            "en",
+            [
+                InlineRelation("enm", "by", "enm", "bi cause", "af", 1),
+                InlineRelation("enm", "cause", "enm", "bi cause", "af", 2),
+            ],
+            id="en-because",
+        ),
+        pytest.param(
+            "ar-<ety:inh<gmw-pro:*uʀ->>",
+            "enm",
+            [InlineRelation("gmw-pro", "*uʀ-", "enm", "ar-", "inh", None)],
+            id="en-a-",
+        ),
+    ],
+)
+def test_unprefixed_term_takes_its_parents_language(
+    raw: str, default_lang: str, expected: list[InlineRelation]
+) -> None:
+    """An unprefixed term takes its parent's language, else the default."""
+    assert inline_relations(raw, default_lang) == expected
 
 
 def test_modifiers_before_the_chain_are_ignored() -> None:
@@ -60,37 +70,35 @@ def test_term_with_neither_text_nor_alt_has_no_relations() -> None:
     assert inline_relations("enm:<ety:bor<fro:octobre>>", "en") == []
 
 
-def test_uncertain_modifier_child_is_not_a_term() -> None:
-    """Real record: en "dag", enm:dagge<ety:bor<fro:dague><unc:1>>."""
-    raw = "enm:dagge<ety:bor<fro:dague><unc:1>>"
-
-    assert inline_relations(raw, "en") == [
-        InlineRelation("fro", "dague", "enm", "dagge", "bor", None),
-    ]
-
-
-def test_literal_gloss_modifier_child_is_not_a_term() -> None:
-    """Real record: pt "kumquat", a <lit:...> child after the source."""
-    raw = "pt:kumquat<ety:bor<yue:gam1 gwat1><lit:golden tangerine>>"
-
-    assert inline_relations(raw, "pt") == [
-        InlineRelation("yue", "gam1 gwat1", "pt", "kumquat", "bor", None),
-    ]
-
-
-def test_dash_placeholder_child_is_not_a_term() -> None:
-    """Real record: pt "Gerardo", a "-" term with only a language."""
-    assert inline_relations("pt:Gerardo<ety:bor<ger:->>", "pt") == []
-
-
-def test_language_code_that_matches_a_modifier_stays_a_term() -> None:
-    """Indonesian "id" and Turkish "tr" are languages, not modifiers."""
-    raw = "en:foo<ety:bor<id:bar><tr:baz>>"
-
-    assert inline_relations(raw, "en") == [
-        InlineRelation("id", "bar", "en", "foo", "bor", 1),
-        InlineRelation("tr", "baz", "en", "foo", "bor", 2),
-    ]
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        pytest.param("pt:Gerardo<ety:bor<ger:->>", [], id="pt-Gerardo"),
+        pytest.param(
+            "pt:kumquat<ety:bor<yue:gam1 gwat1><lit:golden tangerine>>",
+            [InlineRelation("yue", "gam1 gwat1", "pt", "kumquat", "bor", None)],
+            id="pt-kumquat",
+        ),
+        pytest.param(
+            "enm:dagge<ety:bor<fro:dague><unc:1>>",
+            [InlineRelation("fro", "dague", "enm", "dagge", "bor", None)],
+            id="en-dag",
+        ),
+        pytest.param(
+            "en:foo<ety:bor<id:bar><tr:baz>>",
+            [
+                InlineRelation("id", "bar", "en", "foo", "bor", 1),
+                InlineRelation("tr", "baz", "en", "foo", "bor", 2),
+            ],
+            id="id-and-tr-are-languages",
+        ),
+    ],
+)
+def test_child_is_a_term_only_when_it_names_a_language(
+    raw: str, expected: list[InlineRelation]
+) -> None:
+    """A "-", <lit:>, or <unc:> child names no term; a language code does."""
+    assert inline_relations(raw, "en") == expected
 
 
 def test_chain_below_a_dash_placeholder_is_kept() -> None:
