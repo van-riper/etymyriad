@@ -8,7 +8,6 @@ from typing import TYPE_CHECKING
 
 from etymyriad.languages._aliases import DRIFT_ALIASES, SHORTHAND_ALIASES
 from etymyriad.languages._model import Language, LanguageKind, LanguageSet
-from etymyriad.model import PROTO_LANG_SUFFIX
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping
@@ -17,6 +16,9 @@ if TYPE_CHECKING:
     from etymyriad.languages._snapshot import LanguageRecord, Snapshot
 
 SNAPSHOT_PATH = Path(__file__).with_name("registry.json")
+# A Wiktionary language code suffix marking a reconstructed proto-language
+# (e.g. "gem-pro" for Proto-Germanic).
+PROTO_LANG_SUFFIX = "-pro"
 
 
 class Registry:
