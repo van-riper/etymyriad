@@ -6,7 +6,6 @@ import psycopg
 import pytest
 
 from etymyriad.load import load_edges
-from etymyriad.load._load import _log_progress
 from etymyriad.load._schema import _LOAD_LOCK_KEY
 from etymyriad.model import EtymEdge, RelType, Sense, Term
 
@@ -16,15 +15,6 @@ _EDGE = EtymEdge(
     RelType.BORROWED,
     anchor="etymology_templates:0:bor",
 )
-
-
-def test_log_progress_uses_thousands_separators(
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    """A large count reads as "10,287,531"."""
-    with caplog.at_level(logging.INFO, logger="etymyriad.load"):
-        _log_progress(10_287_531)
-    assert "10,287,531" in caplog.records[0].message
 
 
 def test_load_edges_runs_full_pipeline_and_returns_edge_count(

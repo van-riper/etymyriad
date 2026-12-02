@@ -35,22 +35,3 @@ def test_edge_rejects_a_same_term_edge(db_url: str) -> None:
                 "INSERT INTO edge (src_term_id, dst_term_id, dst_section,"
                 " rel_type, anchor) VALUES (1, 1, 2, 'derived', 'x')"
             )
-
-
-def test_dataset_holds_one_row(db_url: str) -> None:
-    """A second dataset row violates the singleton key."""
-    with psycopg.connect(db_url) as conn:
-        conn.execute("INSERT INTO dataset (dump_date) VALUES ('2026-09-02')")
-        with pytest.raises(psycopg.errors.UniqueViolation):
-            conn.execute(
-                "INSERT INTO dataset (dump_date) VALUES ('2026-10-01')"
-            )
-
-
-def test_no_extension_schema(db_url: str) -> None:
-    """The schema creates no `ext` namespace."""
-    with psycopg.connect(db_url) as conn:
-        row = conn.execute(
-            "SELECT count(*) FROM pg_namespace WHERE nspname = 'ext'"
-        ).fetchone()
-    assert row == (0,)

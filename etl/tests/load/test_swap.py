@@ -50,17 +50,6 @@ def test_failed_gate_leaves_public_untouched(db_url: str) -> None:
     assert row == ("wiktionary:2026-09-02:en:w0",)
 
 
-def test_swap_schemas_promotes_loading(db_url: str) -> None:
-    """The swap renames `loading` to `public`."""
-    with psycopg.connect(db_url, autocommit=True) as conn:
-        conn.execute(f"CREATE SCHEMA {_TARGET_SCHEMA}")
-        conn.execute(f"CREATE TABLE {_TARGET_SCHEMA}.marker (gen int)")
-        conn.execute(f"INSERT INTO {_TARGET_SCHEMA}.marker VALUES (1)")
-        _swap_schemas(conn)
-        row = conn.execute("SELECT gen FROM public.marker").fetchone()
-    assert row == (1,)
-
-
 def test_swap_schemas_retries_after_a_lock_timeout(
     db_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:

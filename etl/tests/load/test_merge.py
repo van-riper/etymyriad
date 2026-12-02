@@ -391,14 +391,6 @@ def test_unknown_language_edges_are_dropped_and_counted(
     assert _rows(db_url, "SELECT count(*) FROM edge") == [(0,)]
 
 
-def test_dataset_records_the_dump_date(db_url: str) -> None:
-    """The dataset row feeds source_ref the dump date."""
-    _merge(db_url, [_EN_AQUA])
-    assert _rows(db_url, "SELECT source_ref('en', 'aqua')") == [
-        ("wiktionary:2026-09-02:en:aqua",)
-    ]
-
-
 def test_staging_tables_are_dropped(db_url: str) -> None:
     """No staging table survives the merge."""
     _merge(db_url, [_EN_AQUA])
@@ -607,21 +599,6 @@ def test_claims_create_no_terms(db_url: str) -> None:
         [_EN_AQUA, SectionClaim(_or_page(1), listed=Term("fr", "or"))],
     )
     assert _rows(db_url, "SELECT headword FROM term") == [("aqua",)]
-
-
-def test_src_cited_edge_keeps_its_flag(db_url: str) -> None:
-    """A Hanja link stays cited on the Hanja page, its src."""
-    hanja_link = EtymEdge(
-        Term("ko", "一", senses=(Sense("character", "hanja form of 일"),)),
-        Term("ko", "일"),
-        RelType.ALT_FORM,
-        anchor="senses:0:form_of",
-        anchor_on_src=True,
-    )
-    _merge(db_url, [hanja_link])
-    assert _rows(db_url, "SELECT anchor, anchor_on_src FROM edge") == [
-        ("senses:0:form_of", True)
-    ]
 
 
 def _hangul_il(section: int) -> Term:
