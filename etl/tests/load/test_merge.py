@@ -101,80 +101,144 @@ def test_real_entry_flag_beats_starred_variety_reference(
     ) == [("roa-pro",)]
 
 
-def test_diacritic_stub_folds_into_its_unique_real_twin(
-    db_url: str,
-) -> None:
-    """A macron-only redlink folds into its one real twin."""
-    real = Term("la", "aqua", senses=(Sense("noun", "water"),))
-    cited = EtymEdge(
-        Term("la", "ăqua"),
-        _EN_AQUA,
-        RelType.BORROWED,
-        anchor="etymology_templates:0:bor",
+def _real(
+    lang_code: str, headword: str, *, is_reconstructed: bool = False
+) -> Term:
+    return Term(
+        lang_code,
+        headword,
+        is_reconstructed=is_reconstructed,
+        senses=(Sense("noun", "x"),),
     )
-    _merge(db_url, [real, cited])
-    assert _rows(
+
+
+def _cites(src: Term, dst: Term) -> EtymEdge:
+    return EtymEdge(
+        src, dst, RelType.BORROWED, anchor="etymology_templates:0:bor"
+    )
+
+
+def _graph(
+    db_url: str,
+) -> tuple[list[tuple[object, ...]], list[tuple[object, ...]]]:
+    terms = _rows(
         db_url,
-        "SELECT s.headword FROM edge e JOIN term s ON s.id = e.src_term_id",
-    ) == [("aqua",)]
-    assert _rows(db_url, "SELECT count(*) FROM term") == [(2,)]
-
-
-def test_diacritic_stub_folds_into_its_unmarked_stub_twin(
-    db_url: str,
-) -> None:
-    """With no real page, a macron stub folds into its unmarked stub."""
-    marked = EtymEdge(
-        Term("la", "chrȳsanthemum"),
-        Term("en", "chrysanthemum", senses=(Sense("noun", "a flower"),)),
-        RelType.BORROWED,
-        anchor="etymology_templates:0:lbor",
+        """
+        SELECT l.code, t.headword FROM term t
+        JOIN language l ON l.id = t.language_id
+        ORDER BY l.code COLLATE "C", t.headword COLLATE "C"
+        """,
     )
-    unmarked = EtymEdge(
-        Term("grc", "χρυσάνθεμον"),
-        Term("la", "chrysanthemum"),
-        RelType.BORROWED,
-        anchor="etymology_templates:1:bor",
-    )
-    _merge(db_url, [marked, unmarked])
-    assert _rows(
+    edges = _rows(
         db_url,
         """
         SELECT s.headword, d.headword FROM edge e
         JOIN term s ON s.id = e.src_term_id
         JOIN term d ON d.id = e.dst_term_id
-        ORDER BY s.headword
+        ORDER BY s.headword COLLATE "C", d.headword COLLATE "C"
         """,
-    ) == [
-        ("chrysanthemum", "chrysanthemum"),
-        ("χρυσάνθεμον", "chrysanthemum"),
-    ]
-    assert _rows(db_url, "SELECT count(*) FROM term") == [(3,)]
+    )
+    return terms, edges
 
 
-def test_real_twin_beats_an_unmarked_stub_twin(db_url: str) -> None:
-    """A stub with both a real and a stub twin folds into the real one."""
-    real = Term("la", "ōs", senses=(Sense("noun", "mouth"),))
-    cited = EtymEdge(
-        Term("la", "ŏs"),
-        _EN_AQUA,
-        RelType.BORROWED,
-        anchor="etymology_templates:0:bor",
-    )
-    unmarked = EtymEdge(
-        Term("la", "os"),
-        Term("en", "osseous"),
-        RelType.BORROWED,
-        anchor="etymology_templates:0:bor",
-    )
-    _merge(db_url, [real, cited, unmarked])
-    assert _rows(
-        db_url,
-        """
-        SELECT s.headword FROM edge e JOIN term s ON s.id = e.src_term_id
-        ORDER BY s.headword
-        """,
-    ) == [("os",), ("ōs",)]
+@pytest.mark.parametrize(
+    ("items", "terms", "edges"),
+    [
+        pytest.param(
+            [_real("la", "aqua"), _cites(Term("la", "ăqua"), _EN_AQUA)],
+            [("en", "aqua"), ("la", "aqua")],
+            [("aqua", "aqua")],
+            id="la-ăqua",
+        ),
+        pytest.param(
+            [
+                _cites(
+                    Term("la", "chrȳsanthemum"),
+                    _real("en", "chrysanthemum"),
+                ),
+                _cites(Term("grc", "χρυσάνθεμον"), Term("la", "chrysanthemum")),
+            ],
+            [
+                ("en", "chrysanthemum"),
+                ("grc", "χρυσάνθεμον"),
+                ("la", "chrysanthemum"),
+            ],
+            [
+                ("chrysanthemum", "chrysanthemum"),
+                ("χρυσάνθεμον", "chrysanthemum"),
+            ],
+            id="la-chrȳsanthemum",
+        ),
+        pytest.param(
+            [
+                _real("la", "ōs"),
+                _cites(Term("la", "ŏs"), _EN_AQUA),
+                _cites(Term("la", "os"), Term("en", "osseous")),
+            ],
+            [("en", "aqua"), ("en", "osseous"), ("la", "os"), ("la", "ōs")],
+            [("os", "osseous"), ("ōs", "aqua")],
+            id="la-ŏs-real-beats-stub",
+        ),
+        pytest.param(
+            [
+                _real("la", "ōs"),
+                _real("la", "os"),
+                _cites(Term("la", "ŏs"), _EN_AQUA),
+            ],
+            [("en", "aqua"), ("la", "os"), ("la", "ōs"), ("la", "ŏs")],
+            [("ŏs", "aqua")],
+            id="la-ŏs-two-real-twins",
+        ),
+        pytest.param(
+            [
+                _real("ine-pro", "os", is_reconstructed=True),
+                _cites(Term("ine-pro", "ōs", is_reconstructed=True), _EN_AQUA),
+            ],
+            [("en", "aqua"), ("ine-pro", "os"), ("ine-pro", "ōs")],
+            [("ōs", "aqua")],
+            id="ine-pro-ōs",
+        ),
+        pytest.param(
+            [_real("ru", "вода"), _cites(Term("ru", "вода́"), _real("en", "y"))],
+            [("en", "y"), ("ru", "вода")],
+            [("вода", "y")],
+            id="ru-вода́",
+        ),
+        pytest.param(
+            [_real("okm", "일"), _cites(Term("okm", "일〯"), _real("en", "y"))],
+            [("en", "y"), ("okm", "일")],
+            [("일", "y")],
+            id="okm-일〯",
+        ),
+        pytest.param(
+            [_real("nn", "allé"), _real("nn", "alle")],
+            [("nn", "alle"), ("nn", "allé")],
+            [],
+            id="nn-allé",
+        ),
+        pytest.param(
+            [
+                _real("sla-pro", "voda", is_reconstructed=True),
+                _cites(
+                    Term("sla-pro", "vodà", is_reconstructed=True),
+                    _real("ru", "вода"),
+                ),
+            ],
+            [("ru", "вода"), ("sla-pro", "voda"), ("sla-pro", "vodà")],
+            [("vodà", "вода")],
+            id="sla-pro-vodà",
+        ),
+    ],
+)
+def test_stub_folds_into_its_one_twin(
+    db_url: str,
+    items: list[GraphItem],
+    terms: list[tuple[str, str]],
+    edges: list[tuple[str, str]],
+) -> None:
+    """A stub folds into its one twin; real entries and protos never fold."""
+    _merge(db_url, items)
+    assert _graph(db_url) == (terms, edges)
 
 
 def test_alias_folded_same_term_edge_is_dropped_and_logged(
@@ -194,136 +258,66 @@ def test_alias_folded_same_term_edge_is_dropped_and_logged(
     assert "dropped same-term edges (1): la:aqua (1)" in caplog.text
 
 
-def test_reconstructed_stub_keeps_its_macron(db_url: str) -> None:
-    """A reconstructed form's macron is never folded away."""
-    real = Term(
-        "ine-pro",
-        "os",
-        is_reconstructed=True,
-        senses=(Sense("suffix", "x"),),
-    )
-    cited = EtymEdge(
-        Term("ine-pro", "ōs", is_reconstructed=True),
-        _EN_AQUA,
-        RelType.ROOT,
-        anchor="etymology_templates:0:root",
-    )
-    _merge(db_url, [real, cited])
-    assert _rows(db_url, "SELECT count(*) FROM term") == [(3,)]
-
-
 @pytest.mark.parametrize(
-    ("lang_code", "title", "marked"),
+    ("items", "terms", "edges"),
     [
-        pytest.param("ru", "вода", "вода́", id="ru-stress"),
-        pytest.param("okm", "일", "일〯", id="okm-tone-mark"),
+        pytest.param(
+            [
+                _real("zh", "漢"),
+                Term("zh", "汉", redirect_headword="漢"),
+                _cites(
+                    Term("zh", "汉", redirect_headword="漢"),
+                    _real("ja", "漢"),
+                ),
+            ],
+            [("ja", "漢"), ("zh", "漢")],
+            [("漢", "漢")],
+            id="zh-汉",
+        ),
+        pytest.param(
+            [
+                _real("ja", "数"),
+                Term("ja", "数", redirect_headword="しばしば"),
+                _real("ja", "しばしば"),
+            ],
+            [("ja", "しばしば"), ("ja", "数")],
+            [],
+            id="ja-数",
+        ),
+        pytest.param(
+            [
+                _cites(
+                    Term("zh", "汉", redirect_headword="漢"),
+                    _real("ja", "漢"),
+                ),
+                _cites(Term("zh", "漢"), _real("ko", "漢")),
+            ],
+            [("ja", "漢"), ("ko", "漢"), ("zh", "汉"), ("zh", "漢")],
+            [("汉", "漢"), ("漢", "漢")],
+            id="zh-汉-redlink",
+        ),
+        pytest.param(
+            [
+                _real("zh", "人"),
+                _real("zh", "兒"),
+                Term("zh", "儿", redirect_headword="人"),
+                Term("zh", "儿", redirect_headword="兒"),
+            ],
+            [("zh", "人"), ("zh", "儿"), ("zh", "兒")],
+            [],
+            id="zh-儿",
+        ),
     ],
 )
-def test_stub_folds_into_the_real_twin_its_page_title_names(
-    db_url: str, lang_code: str, title: str, marked: str
-) -> None:
-    """A marked stub folds into the page its rule titles it."""
-    real = Term(lang_code, title, senses=(Sense("noun", "x"),))
-    cited = EtymEdge(
-        Term(lang_code, marked),
-        Term("en", "y", senses=(Sense("noun", "y"),)),
-        RelType.BORROWED,
-        anchor="etymology_templates:0:bor",
-    )
-    _merge(db_url, [real, cited])
-    assert _rows(
-        db_url,
-        "SELECT s.headword FROM edge e JOIN term s ON s.id = e.src_term_id",
-    ) == [(title,)]
-    assert _rows(db_url, "SELECT count(*) FROM term") == [(2,)]
-
-
-def test_soft_redirect_folds_into_the_real_page_it_names(
+def test_soft_redirect_folds_into_the_one_real_page_it_names(
     db_url: str,
+    items: list[GraphItem],
+    terms: list[tuple[str, str]],
+    edges: list[tuple[str, str]],
 ) -> None:
-    """A zh simplified spelling's edges land on its traditional page."""
-    real = Term("zh", "漢", senses=(Sense("character", "Han"),))
-    cited = EtymEdge(
-        Term("zh", "汉", redirect_headword="漢"),
-        Term("ja", "漢", senses=(Sense("character", "Han"),)),
-        RelType.BORROWED,
-        anchor="etymology_templates:0:bor",
-    )
-    _merge(db_url, [real, Term("zh", "汉", redirect_headword="漢"), cited])
-    assert _rows(
-        db_url,
-        "SELECT s.headword FROM edge e JOIN term s ON s.id = e.src_term_id",
-    ) == [("漢",)]
-    assert _rows(db_url, "SELECT count(*) FROM term") == [(2,)]
-
-
-def test_soft_redirect_never_folds_a_real_entry(db_url: str) -> None:
-    """A word with its own sense keeps it, whatever else redirects."""
-    entries: list[GraphItem] = [
-        Term("ja", "数", senses=(Sense("noun", "number"),)),
-        Term("ja", "数", redirect_headword="しばしば"),
-        Term("ja", "しばしば", senses=(Sense("adverb", "often"),)),
-    ]
-    _merge(db_url, entries)
-    assert _rows(db_url, "SELECT headword FROM term ORDER BY headword") == [
-        ("しばしば",),
-        ("数",),
-    ]
-
-
-def test_soft_redirect_never_folds_into_a_redlink(db_url: str) -> None:
-    """A redirect is only taken when its target is a real page."""
-    cited = EtymEdge(
-        Term("zh", "汉", redirect_headword="漢"),
-        Term("ja", "漢", senses=(Sense("character", "Han"),)),
-        RelType.BORROWED,
-        anchor="etymology_templates:0:bor",
-    )
-    rival = EtymEdge(
-        Term("zh", "漢"),
-        Term("ko", "漢", senses=(Sense("character", "Han"),)),
-        RelType.BORROWED,
-        anchor="etymology_templates:0:bor",
-    )
-    _merge(db_url, [cited, rival])
-    assert _rows(
-        db_url,
-        "SELECT headword FROM term WHERE language_id = "
-        "(SELECT id FROM language WHERE code = 'zh') ORDER BY headword",
-    ) == [("汉",), ("漢",)]
-
-
-def test_page_title_rule_never_merges_two_real_entries(
-    db_url: str,
-) -> None:
-    """Nn "allé" and "alle" both have pages, so neither folds."""
-    entries: list[GraphItem] = [
-        Term("nn", word, senses=(Sense("noun", "avenue"),))
-        for word in ("allé", "alle")
-    ]
-    _merge(db_url, entries)
-    assert _rows(db_url, "SELECT headword FROM term ORDER BY headword") == [
-        ("alle",),
-        ("allé",),
-    ]
-
-
-def test_page_title_rule_spares_a_reconstruction(db_url: str) -> None:
-    """A reconstructed stub keeps the marks its language would strip."""
-    real = Term(
-        "sla-pro",
-        "voda",
-        is_reconstructed=True,
-        senses=(Sense("noun", "water"),),
-    )
-    cited = EtymEdge(
-        Term("sla-pro", "vodà", is_reconstructed=True),
-        Term("ru", "вода", senses=(Sense("noun", "water"),)),
-        RelType.INHERITED,
-        anchor="etymology_templates:0:inh",
-    )
-    _merge(db_url, [real, cited])
-    assert _rows(db_url, "SELECT count(*) FROM term") == [(3,)]
+    """A soft redirect folds a sense-less page into its one real target."""
+    _merge(db_url, items)
+    assert _graph(db_url) == (terms, edges)
 
 
 def test_sections_land_on_edge_and_sense(db_url: str) -> None:
@@ -344,41 +338,53 @@ def test_sections_land_on_edge_and_sense(db_url: str) -> None:
     ) == [(2, "noun", "a slope")]
 
 
-def test_duplicate_edges_keep_the_lowest_anchor(db_url: str) -> None:
-    """Duplicate edges collapse to the lowest anchor."""
-    src = Term("la", "aqua")
-    first = EtymEdge(
-        src, _EN_AQUA, RelType.BORROWED, anchor="etymology_templates:2:bor"
-    )
-    again = EtymEdge(
-        src, _EN_AQUA, RelType.BORROWED, anchor="etymology_templates:10:bor"
-    )
-    _merge(db_url, [again, first])
-    assert _rows(db_url, "SELECT anchor FROM edge") == [
-        ("etymology_templates:2:bor",)
-    ]
-
-
-def test_duplicate_edges_keep_one_templates_provenance(
-    db_url: str,
+@pytest.mark.parametrize(
+    ("items", "expected"),
+    [
+        pytest.param(
+            [
+                EtymEdge(
+                    Term("la", "aqua"),
+                    _EN_AQUA,
+                    RelType.BORROWED,
+                    anchor="etymology_templates:10:bor",
+                ),
+                EtymEdge(
+                    Term("la", "aqua"),
+                    _EN_AQUA,
+                    RelType.BORROWED,
+                    anchor="etymology_templates:2:bor",
+                ),
+            ],
+            [("etymology_templates:2:bor", None)],
+            id="anchor-index-sorts-as-a-number",
+        ),
+        pytest.param(
+            [
+                EtymEdge(
+                    Term("la", "aqua", variety_code="la-lat"),
+                    _EN_AQUA,
+                    RelType.BORROWED,
+                    anchor="etymology_templates:3:bor",
+                ),
+                EtymEdge(
+                    Term("la", "aqua"),
+                    _EN_AQUA,
+                    RelType.BORROWED,
+                    anchor="etymology_templates:0:bor",
+                ),
+            ],
+            [("etymology_templates:0:bor", None)],
+            id="variety-follows-the-kept-anchor",
+        ),
+    ],
+)
+def test_duplicate_edges_keep_the_lowest_anchor(
+    db_url: str, items: list[GraphItem], expected: list[tuple[object, ...]]
 ) -> None:
-    """The kept edge's variety comes from the template it cites."""
-    lowest = EtymEdge(
-        Term("la", "aqua"),
-        _EN_AQUA,
-        RelType.BORROWED,
-        anchor="etymology_templates:0:bor",
-    )
-    higher = EtymEdge(
-        Term("la", "aqua", variety_code="la-lat"),
-        _EN_AQUA,
-        RelType.BORROWED,
-        anchor="etymology_templates:3:bor",
-    )
-    _merge(db_url, [higher, lowest])
-    assert _rows(db_url, "SELECT anchor, src_variety_id FROM edge") == [
-        ("etymology_templates:0:bor", None)
-    ]
+    """Duplicate edges collapse to the lowest anchor and its provenance."""
+    _merge(db_url, items)
+    assert _rows(db_url, "SELECT anchor, src_variety_id FROM edge") == expected
 
 
 def test_unknown_language_edges_are_dropped_and_counted(
@@ -396,24 +402,8 @@ def test_unknown_language_edges_are_dropped_and_counted(
     assert _rows(db_url, "SELECT count(*) FROM edge") == [(0,)]
 
 
-def test_staging_tables_are_dropped(db_url: str) -> None:
-    """No staging table survives the merge."""
-    _merge(db_url, [_EN_AQUA])
-    assert _rows(
-        db_url,
-        """
-        SELECT count(*) FROM pg_tables
-        WHERE schemaname = 'loading' AND tablename LIKE 'stg_%'
-        """,
-    ) == [(0,)]
-
-
 def test_alias_joins_match_on_the_headword(db_url: str) -> None:
-    """No twin join falls back to every pair within a language.
-
-    An OR across headword columns can't be a join key, so the planner
-    joins on the language alone, which stalls on zh and ja.
-    """
+    """No twin join falls back to every pair within a language."""
     with psycopg.connect(db_url, autocommit=True) as conn:
         cur = conn.cursor()
         _rebuild_schema(cur, _SCHEMA.read_text(encoding="utf-8"))
@@ -444,7 +434,9 @@ def test_section_picks_are_indexed_on_their_join_keys(db_url: str) -> None:
         JOIN pg_attribute AS a
           ON a.attrelid = t.oid AND a.attnum = k.attnum
         WHERE n.nspname = 'loading'
-          AND t.relname IN ('stg_id_section', 'stg_listing_section')
+          AND t.relname IN (
+              'stg_id_section', 'stg_listing_section', 'stg_reading_section'
+          )
           AND i.indisunique
         GROUP BY i.indexrelid, t.relname
         ORDER BY t.relname
@@ -455,6 +447,7 @@ def test_section_picks_are_indexed_on_their_join_keys(db_url: str) -> None:
             "stg_listing_section",
             "{lang_code,headword,listed_lang_code,listed_headword}",
         ),
+        ("stg_reading_section", "{lang_code,headword,reading}"),
     ]
 
 
@@ -569,13 +562,10 @@ def test_duplicate_citation_takes_its_siblings_section(db_url: str) -> None:
     assert _src_sections(db_url) == [(3, 0)]
 
 
-def test_undeclared_id_is_logged(
-    db_url: str, caplog: pytest.LogCaptureFixture
-) -> None:
-    """An id no section of a homograph page declares shows up in the log."""
-    with caplog.at_level(logging.INFO):
-        _merge(
-            db_url,
+@pytest.mark.parametrize(
+    ("items", "expected"),
+    [
+        pytest.param(
             [
                 _or_page(1),
                 _or_page(2),
@@ -583,18 +573,35 @@ def test_undeclared_id_is_logged(
                 _cites_or(_NOR, wiktionary_id="gold"),
                 _cites_or(_NOR_2, wiktionary_id="silver"),
             ],
-        )
-    assert "(1): en:or id=silver (1)" in caplog.text
-    assert "id=gold" not in caplog.text
-
-
-def test_id_on_a_single_section_page_is_not_logged(
-    db_url: str, caplog: pytest.LogCaptureFixture
+            [
+                (
+                    "template ids no section of the ancestor page declares"
+                    " (1): en:or id=silver (1)"
+                )
+            ],
+            id="homograph-page",
+        ),
+        pytest.param(
+            [_or_page(0), _cites_or(_NOR, wiktionary_id="gold")],
+            [],
+            id="single-section-page",
+        ),
+    ],
+)
+def test_undeclared_id_is_logged(
+    db_url: str,
+    caplog: pytest.LogCaptureFixture,
+    items: list[GraphItem],
+    expected: list[str],
 ) -> None:
-    """A page with one section has nothing for an id to pick between."""
+    """An id no section of a homograph page declares shows up in the log."""
     with caplog.at_level(logging.INFO):
-        _merge(db_url, [_or_page(0), _cites_or(_NOR, wiktionary_id="gold")])
-    assert "id=gold" not in caplog.text
+        _merge(db_url, items)
+    messages = [record.getMessage() for record in caplog.records]
+    undeclared = "no section of the ancestor page declares"
+    assert [message for message in messages if undeclared in message] == (
+        expected
+    )
 
 
 def test_claims_create_no_terms(db_url: str) -> None:
@@ -620,54 +627,57 @@ def _hanja_link(hanja: str) -> EtymEdge:
     )
 
 
-def test_hanja_link_lands_on_the_section_declaring_it(db_url: str) -> None:
-    """Real record: ko 일's sections 2 and 3 carry {{etymid|ko|一}}/日."""
-    _merge(
-        db_url,
-        [
-            _hangul_il(2),
-            _hangul_il(3),
-            SectionClaim(_hangul_il(2), wiktionary_id="一"),
-            SectionClaim(_hangul_il(3), wiktionary_id="日"),
-            _hanja_link("一"),
-            _hanja_link("日"),
-        ],
+@pytest.mark.parametrize(
+    ("items", "expected"),
+    [
+        pytest.param(
+            [
+                _hangul_il(2),
+                _hangul_il(3),
+                SectionClaim(_hangul_il(2), wiktionary_id="一"),
+                SectionClaim(_hangul_il(3), wiktionary_id="日"),
+                _hanja_link("一"),
+                _hanja_link("日"),
+            ],
+            [("一", 2), ("日", 3)],
+            id="ko-일-etymid",
+        ),
+        pytest.param(
+            [
+                _hangul_il(1),
+                _hangul_il(4),
+                SectionClaim(_hangul_il(4), reading="一"),
+                _hanja_link("一"),
+            ],
+            [("一", 4)],
+            id="ko-일-reading",
+        ),
+        pytest.param(
+            [
+                _hangul_il(1),
+                _hangul_il(2),
+                SectionClaim(_hangul_il(1), reading="一"),
+                SectionClaim(_hangul_il(2), wiktionary_id="一"),
+                _hanja_link("一"),
+            ],
+            [("一", 2)],
+            id="ko-일-etymid-beats-reading",
+        ),
+    ],
+)
+def test_hanja_link_lands_on_the_hangul_section_naming_it(
+    db_url: str, items: list[GraphItem], expected: list[tuple[str, int]]
+) -> None:
+    """An etymid, else a syllable reading, places a Hanja link's dst."""
+    _merge(db_url, items)
+    assert (
+        _rows(
+            db_url,
+            "SELECT src.headword, e.dst_section FROM edge AS e"
+            " JOIN term AS src ON src.id = e.src_term_id ORDER BY 1",
+        )
+        == expected
     )
-    sections = _rows(
-        db_url,
-        "SELECT src.headword, e.dst_section FROM edge AS e"
-        " JOIN term AS src ON src.id = e.src_term_id ORDER BY 1",
-    )
-    assert sections == [("一", 2), ("日", 3)]
-
-
-def test_hanja_link_lands_on_the_syllable_reading_it(db_url: str) -> None:
-    """A syllable section reading the Hanja places what no etymid does."""
-    _merge(
-        db_url,
-        [
-            _hangul_il(1),
-            _hangul_il(4),
-            SectionClaim(_hangul_il(4), reading="一"),
-            _hanja_link("一"),
-        ],
-    )
-    assert _rows(db_url, "SELECT dst_section FROM edge") == [(4,)]
-
-
-def test_etymid_beats_an_earlier_syllable_reading(db_url: str) -> None:
-    """An etymid outranks a syllable reading, even one numbered first."""
-    _merge(
-        db_url,
-        [
-            _hangul_il(1),
-            _hangul_il(2),
-            SectionClaim(_hangul_il(1), reading="一"),
-            SectionClaim(_hangul_il(2), wiktionary_id="一"),
-            _hanja_link("一"),
-        ],
-    )
-    assert _rows(db_url, "SELECT dst_section FROM edge") == [(2,)]
 
 
 def test_dst_cited_edge_ignores_the_dst_pages_ids(db_url: str) -> None:
@@ -686,11 +696,7 @@ def test_dst_cited_edge_ignores_the_dst_pages_ids(db_url: str) -> None:
 def test_contains_edge_into_a_word_with_several_entries_loads(
     db_url: str,
 ) -> None:
-    """A Compounds list names a word, never one of its sections.
-
-    Real record: zh "馬" Etymology 4 lists 這馬, here given two sections
-    of its own.
-    """
+    """A Compounds list names a word, never one of its sections."""
     character = Term("zh", "馬", section=4, senses=(Sense("character"),))
     word_sections = [
         Term("zh", "這馬", section=section, senses=(Sense("noun"),))

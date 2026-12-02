@@ -30,46 +30,8 @@ def _unknown_language_edge() -> EtymEdge:
     )
 
 
-def test_pickable_terms_skip_redlinks_and_mention_only_terms(
-    db_url: str,
-) -> None:
-    """Redlinks and mention-only terms stay out of `pickable_term`."""
-    real = Term("en", "aqua", senses=(Sense("noun", "water"),))
-    mentioned = Term("en", "drop", senses=(Sense("noun", "x"),))
-    load_edges(
-        db_url,
-        [
-            EtymEdge(
-                Term("la", "aqua"),
-                real,
-                RelType.BORROWED,
-                anchor="etymology_templates:0:bor",
-            ),
-            EtymEdge(
-                Term("la", "gutta"),
-                mentioned,
-                RelType.MENTION,
-                anchor="etymology_templates:0:m",
-            ),
-        ],
-        dump_date="2026-09-02",
-    )
-    with psycopg.connect(db_url) as conn:
-        rows = conn.execute(
-            """
-            SELECT t.headword FROM pickable_term p
-            JOIN term t ON t.id = p.term_id
-            """
-        ).fetchall()
-    assert rows == [("aqua",)]
-
-
 def test_pick_ranks_count_up_by_language_then_term_id(db_url: str) -> None:
-    """Ranks run 1..N in (language, term id) order, skipping no number.
-
-    Redlinks take term ids but are never pickable, so they leave gaps
-    in term ids that the ranks must not copy.
-    """
+    """Ranks run 1..N by language and term id, past the ids redlinks take."""
     edges = [
         EtymEdge(
             Term("la", f"{source}{index}", senses=senses),
@@ -99,16 +61,18 @@ def test_unknown_language_share_gate() -> None:
         _check_unknown_languages_or_raise(MergeCounts(10_000, 11))
 
 
-def test_failed_load_drops_the_loading_schema(db_url: str) -> None:
-    """A refused load leaves no `loading` copy behind."""
+def test_failed_load_keeps_public_and_drops_loading(db_url: str) -> None:
+    """A refused load keeps the live graph and leaves no `loading` copy."""
     load_edges(db_url, _terms(100), dump_date="2026-09-02")
     with pytest.raises(RuntimeError, match="unknown language"):
         load_edges(db_url, [_unknown_language_edge()], dump_date="2026-10-01")
     with psycopg.connect(db_url) as conn:
-        row = conn.execute(
+        loading = conn.execute(
             "SELECT count(*) FROM pg_namespace WHERE nspname = 'loading'"
         ).fetchone()
-    assert row == (0,)
+        citation = conn.execute("SELECT source_ref('en', 'w0')").fetchone()
+    assert loading == (0,)
+    assert citation == ("wiktionary:2026-09-02:en:w0",)
 
 
 def test_cleanup_failure_does_not_mask_the_original_error(

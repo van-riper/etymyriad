@@ -17,25 +17,54 @@ _EDGE = EtymEdge(
 )
 
 
+_MENTION = EtymEdge(
+    Term("la", "gutta"),
+    Term("en", "drop", senses=(Sense("noun", "x"),)),
+    RelType.MENTION,
+    anchor="etymology_templates:0:m",
+)
+
+
 def test_load_edges_runs_full_pipeline_and_returns_edge_count(
     db_url: str,
 ) -> None:
-    """One call stages, merges, finalizes, and swaps.
-
-    The count is the edges that landed, so a duplicate edge and a lone
-    term add nothing to it.
-    """
+    """One call stages, merges, finalizes, and swaps out the old graph."""
+    load_edges(db_url, [_EDGE], dump_date="2026-09-02")
     count = load_edges(
         db_url,
-        [_EDGE, _EDGE, Term("en", "con", senses=(Sense("noun", "x"),))],
+        [
+            _EDGE,
+            _EDGE,
+            Term("en", "con", senses=(Sense("noun", "x"),)),
+            _MENTION,
+        ],
         dump_date="2026-09-02",
     )
-    assert count == 1
     with psycopg.connect(db_url) as conn:
         headwords = {
             row[0] for row in conn.execute("SELECT headword FROM term")
         }
-    assert headwords == {"aqua", "con"}
+        pickable = conn.execute(
+            """
+            SELECT t.headword FROM pickable_term p
+            JOIN term t ON t.id = p.term_id
+            """
+        ).fetchall()
+        staging_tables = conn.execute(
+            "SELECT count(*) FROM pg_tables WHERE tablename LIKE 'stg_%'"
+        ).fetchone()
+        schemas = {
+            row[0]
+            for row in conn.execute(
+                "SELECT nspname FROM pg_namespace"
+                " WHERE nspname IN ('public', 'public_old', 'loading')"
+            )
+        }
+    assert count == 2
+    assert headwords == {"aqua", "con", "drop", "gutta"}
+    assert pickable == [("aqua",)]
+    assert staging_tables == (0,)
+    assert schemas == {"public"}
 
 
 def test_load_edges_refuses_to_swap_an_empty_graph(db_url: str) -> None:
