@@ -17,6 +17,7 @@ from etymyriad.languages._sources import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
 _LUA_ERROR = (
@@ -102,18 +103,41 @@ def test_fetch_wikidata_iso_groups_codes_by_property() -> None:
     assert iso.iso639_5_codes == frozenset({"gmw"})
 
 
-def test_sync_snapshot_leaves_file_untouched_on_failure(
+def _lua_error(_request: httpx.Request) -> httpx.Response:
+    return _expand_response(_LUA_ERROR)
+
+
+def _unlinked_family(request: httpx.Request) -> httpx.Response:
+    if request.url.host == "query.wikidata.org":
+        return _sparql_response([])
+    if "export_languages" in _request_text(request):
+        return _expand_response(
+            '{"en": {"1": "English", "3": "gmw", "type": "regular"}}'
+        )
+    return _expand_response("{}")
+
+
+@pytest.mark.parametrize(
+    ("handler", "error", "match"),
+    [
+        pytest.param(_lua_error, WiktionaryExportError, None, id="lua-error"),
+        pytest.param(_unlinked_family, KeyError, "gmw", id="missing-family"),
+    ],
+)
+def test_failed_sync_leaves_the_snapshot_untouched(
     tmp_path: Path,
+    handler: Callable[[httpx.Request], httpx.Response],
+    error: type[Exception],
+    match: str | None,
 ) -> None:
-    """A failed fetch never overwrites the committed snapshot."""
+    """A failed fetch or an unlinkable snapshot never reaches disk."""
     output = tmp_path / "registry.json"
     output.write_text('{"old": true}', encoding="utf-8")
-    client = httpx.Client(
-        transport=httpx.MockTransport(lambda _: _expand_response(_LUA_ERROR))
-    )
-    with pytest.raises(WiktionaryExportError):
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    with pytest.raises(error, match=match):
         sync_snapshot(output, client)
     assert json.loads(output.read_text(encoding="utf-8")) == {"old": True}
+    assert [path.name for path in tmp_path.iterdir()] == ["registry.json"]
 
 
 def test_sync_snapshot_writes_joined_snapshot(tmp_path: Path) -> None:
@@ -134,29 +158,6 @@ def test_sync_snapshot_writes_joined_snapshot(tmp_path: Path) -> None:
     snapshot = json.loads(output.read_text(encoding="utf-8"))
     assert snapshot["languages"]["en"]["iso639_1"] == "en"
     assert "wiktionary" in snapshot["sources"]
-
-
-def test_sync_snapshot_refuses_a_snapshot_the_registry_cannot_link(
-    tmp_path: Path,
-) -> None:
-    """A language pointing at a missing family must not reach disk."""
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        if request.url.host == "query.wikidata.org":
-            return _sparql_response([])
-        if "export_languages" in _request_text(request):
-            return _expand_response(
-                '{"en": {"1": "English", "3": "gmw", "type": "regular"}}'
-            )
-        return _expand_response("{}")
-
-    output = tmp_path / "registry.json"
-    output.write_text('{"old": true}', encoding="utf-8")
-    client = httpx.Client(transport=httpx.MockTransport(handler))
-    with pytest.raises(KeyError, match="gmw"):
-        sync_snapshot(output, client)
-    assert json.loads(output.read_text(encoding="utf-8")) == {"old": True}
-    assert [path.name for path in tmp_path.iterdir()] == ["registry.json"]
 
 
 def test_fetch_module_marks_keeps_the_marks_a_module_drops() -> None:

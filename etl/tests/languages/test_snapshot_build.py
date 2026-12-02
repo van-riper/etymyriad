@@ -2,6 +2,8 @@
 
 from typing import TYPE_CHECKING
 
+import pytest
+
 from etymyriad.languages._snapshot import (
     WikidataIso,
     WiktionaryExports,
@@ -132,36 +134,38 @@ def _build() -> Snapshot:
     )
 
 
-def test_two_letter_code_joins_through_its_iso639_1_item() -> None:
-    """Code "en" gets "eng" from the one item whose ISO 639-1 is "en"."""
-    english = _build()["languages"]["en"]
-    assert english.get("iso639_1") == "en"
-    assert english.get("iso639_3") == "eng"
+def _fields(code: str, prefix: str) -> dict[str, object]:
+    language = _build()["languages"][code]
+    return {
+        field: value
+        for field, value in language.items()
+        if field.startswith(prefix)
+    }
 
 
-def test_deprecated_two_letter_code_keeps_only_iso639_1() -> None:
-    """Code "sh" maps to "hbs"; "bh" has no ISO 639-3 code at all."""
-    languages = _build()["languages"]
-    assert languages["sh"].get("iso639_3") == "hbs"
-    assert languages["bh"].get("iso639_1") == "bh"
-    assert "iso639_3" not in languages["bh"]
-
-
-def test_bibliographic_code_is_the_iso639_2_value_that_differs() -> None:
-    """French's ISO 639-2/B code is "fre", not its 639-3 "fra"."""
-    assert _build()["languages"]["fr"].get("iso639_2b") == "fre"
-
-
-def test_three_letter_code_needs_wikidata_confirmation() -> None:
-    """Code "ang" is confirmed; "pra" is an ISO collective, not 639-3."""
-    languages = _build()["languages"]
-    assert languages["ang"].get("iso639_3") == "ang"
-    assert "iso639_3" not in languages["pra"]
-
-
-def test_custom_code_never_borrows_its_qid_items_iso_code() -> None:
-    """Joining by QID would wrongly give "mkh-mvi" the code "vie"."""
-    assert "iso639_3" not in _build()["languages"]["mkh-mvi"]
+@pytest.mark.parametrize(
+    ("code", "expected"),
+    [
+        pytest.param("en", {"iso639_1": "en", "iso639_3": "eng"}, id="en"),
+        pytest.param(
+            "sh", {"iso639_1": "sh", "iso639_3": "hbs"}, id="sh-deprecated"
+        ),
+        pytest.param("bh", {"iso639_1": "bh"}, id="bh-no-iso639-3"),
+        pytest.param(
+            "fr",
+            {"iso639_1": "fr", "iso639_3": "fra", "iso639_2b": "fre"},
+            id="fr-bibliographic",
+        ),
+        pytest.param("ang", {"iso639_3": "ang"}, id="ang-confirmed"),
+        pytest.param("pra", {}, id="pra-collective"),
+        pytest.param("mkh-mvi", {}, id="mkh-mvi-never-borrows-vie"),
+    ],
+)
+def test_iso_codes_join_through_wikidata(
+    code: str, expected: dict[str, str]
+) -> None:
+    """ISO codes come from the item Wikidata confirms, never its QID."""
+    assert _fields(code, "iso639") == expected
 
 
 def test_language_fields_are_unpacked() -> None:
@@ -174,57 +178,46 @@ def test_language_fields_are_unpacked() -> None:
     assert english.get("wikimedia_codes") == ["en", "simple"]
 
 
-def test_strip_rule_keeps_marks_and_exceptions() -> None:
-    """Russian strips stress marks and the diaeresis, except on ё."""
-    russian = _build()["languages"]["ru"]
-    assert russian.get("strip_marks") == "\u0300\u0301\u0308"
-    assert russian.get("strip_exceptions") == ["Ё", "ё"]
-
-
-def test_strip_rule_merges_every_script() -> None:
-    """Belarusian's Cyrillic and Latin rules join into one."""
-    belarusian = _build()["languages"]["be"]
-    assert belarusian.get("strip_marks") == "\u0300\u0301\u0306"
-    assert belarusian.get("strip_exceptions") == ["ć"]
-
-
-def test_strip_rule_reads_exceptions_sent_as_a_list() -> None:
-    """Module:JSON data sends some Lua sequences as JSON arrays."""
-    macedonian = _build()["languages"]["mk"]
-    assert macedonian.get("strip_exceptions") == ["Ѓ", "ѓ"]
-
-
-def test_strip_rule_skips_lua_pattern_exceptions() -> None:
-    """Bulgarian's whole-word "ѝ" exception is a Lua pattern."""
-    bulgarian = _build()["languages"]["bg"]
-    assert bulgarian.get("strip_marks") == "\u0300\u0301"
-    assert "strip_exceptions" not in bulgarian
-
-
-def test_strip_rule_in_a_module_keeps_the_probed_marks() -> None:
-    """A Lua module's marks come from probing it, not from its data."""
-    languages = _build()["languages"]
-    assert languages["lt"].get("strip_marks") == "\u0300\u0301\u0303"
-    assert "strip_marks" not in languages["en"]
-
-
-def test_language_without_a_rule_uses_its_scripts_rule() -> None:
-    """Amharic has no rule of its own; Ge'ez script's rule applies."""
-    amharic = _build()["languages"]["am"]
-    assert amharic.get("strip_marks") == "\u135d\u135e"
-
-
-def test_only_the_main_script_falls_back_to_its_scripts_rule() -> None:
-    """Afar's Latin titles must not lose marks Ge'ez script strips."""
-    assert "strip_marks" not in _build()["languages"]["aa"]
-    galatian = _WIKTIONARY.languages["xga"]
-    assert strip_modules(galatian, _WIKTIONARY.scripts) == []
-
-
-def test_strip_rule_expands_lua_ranges() -> None:
-    """A rule's "a-b" is a Lua range; the hyphen itself survives."""
-    syriac = _build()["languages"]["syc"]
-    assert syriac.get("strip_marks") == "\u0331\u0730\u0731\u0732\u0733"
+@pytest.mark.parametrize(
+    ("code", "expected"),
+    [
+        pytest.param(
+            "ru",
+            {
+                "strip_marks": "\u0300\u0301\u0308",
+                "strip_exceptions": ["Ё", "ё"],
+            },
+            id="ru",
+        ),
+        pytest.param(
+            "be",
+            {"strip_marks": "\u0300\u0301\u0306", "strip_exceptions": ["ć"]},
+            id="be-two-scripts",
+        ),
+        pytest.param(
+            "mk",
+            {"strip_marks": "\u0301", "strip_exceptions": ["Ѓ", "ѓ"]},
+            id="mk-exceptions-as-a-list",
+        ),
+        pytest.param(
+            "bg", {"strip_marks": "\u0300\u0301"}, id="bg-lua-pattern"
+        ),
+        pytest.param(
+            "lt", {"strip_marks": "\u0300\u0301\u0303"}, id="lt-module"
+        ),
+        pytest.param("en", {}, id="en-no-rule"),
+        pytest.param("am", {"strip_marks": "\u135d\u135e"}, id="am-script"),
+        pytest.param("aa", {}, id="aa-only-main-script"),
+        pytest.param(
+            "syc",
+            {"strip_marks": "\u0331\u0730\u0731\u0732\u0733"},
+            id="syc-lua-range",
+        ),
+    ],
+)
+def test_strip_rule_parsing(code: str, expected: dict[str, object]) -> None:
+    """Each language's strip rule becomes its marks and exceptions."""
+    assert _fields(code, "strip_") == expected
 
 
 def test_strip_modules_names_each_script_a_module_handles() -> None:
@@ -237,6 +230,7 @@ def test_strip_modules_names_each_script_a_module_handles() -> None:
     assert strip_modules(languages["am"], scripts) == []
     assert strip_modules(languages["ru"], scripts) == []
     assert strip_modules(languages["bg"], scripts) == []
+    assert strip_modules(languages["xga"], scripts) == []
 
 
 def test_family_proto_language_prefers_explicit_field() -> None:
