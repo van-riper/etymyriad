@@ -1,7 +1,7 @@
 """Tests for the normalization layer's edge builders and dispatch."""
 
 from operator import attrgetter
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
 from tests.normalize.entries import entry, template
@@ -19,13 +19,20 @@ BLEND = RelType.BLEND
 BORROWED = RelType.BORROWED
 CALQUE = RelType.CALQUE
 COMPOUND = RelType.COMPOUND
+CONTAINS = RelType.CONTAINS
 DERIVED = RelType.DERIVED
 INFLECTION = RelType.INFLECTION
+INFLUENCE = RelType.INFLUENCE
 INHERITED = RelType.INHERITED
+LEARNED_BORROWING = RelType.LEARNED_BORROWING
 MENTION = RelType.MENTION
+METATHESIS = RelType.METATHESIS
+REDUPLICATION = RelType.REDUPLICATION
 ROOT = RelType.ROOT
+SEMANTIC_LOAN = RelType.SEMANTIC_LOAN
 SHORTENING = RelType.SHORTENING
-SURFACE = RelType.SURFACE_ANALYSIS
+SURFACE_ANALYSIS = RelType.SURFACE_ANALYSIS
+TRANSLITERATION = RelType.TRANSLITERATION
 UNIVERBATION = RelType.UNIVERBATION
 
 
@@ -33,7 +40,7 @@ def _edges(record: WiktextractEntry) -> list[EtymEdge]:
     return list(_edges_from_entry(record))
 
 
-def _project(record: WiktextractEntry, *fields: str) -> list[object]:
+def _project(record: WiktextractEntry, *fields: str) -> list[Any]:
     get = attrgetter(*fields)
     return [get(edge) for edge in _edges_from_entry(record)]
 
@@ -213,7 +220,7 @@ def test_surf_type_flag_shifts_args_and_sets_the_dashes(
     """A "+suf" flag is no language; a "+<lang>-..." flag takes no arg."""
     fields = ("src.lang_code", "src.headword", "piece_order")
     assert _project(record, *fields) == expected
-    assert set(_project(record, "rel_type")) == {SURFACE}
+    assert set(_project(record, "rel_type")) == {SURFACE_ANALYSIS}
 
 
 @pytest.mark.parametrize(
@@ -230,14 +237,14 @@ def test_surf_type_flag_shifts_args_and_sets_the_dashes(
                 "inh-lite": INHERITED,
                 "ubor": BORROWED,
                 "obor": BORROWED,
-                "learned borrowing": RelType.LEARNED_BORROWING,
+                "learned borrowing": LEARNED_BORROWING,
                 "clq": CALQUE,
                 "pcal": CALQUE,
                 "partial calque": CALQUE,
-                "sl": RelType.SEMANTIC_LOAN,
-                "semantic loan": RelType.SEMANTIC_LOAN,
-                "translit": RelType.TRANSLITERATION,
-                "transliteration": RelType.TRANSLITERATION,
+                "sl": SEMANTIC_LOAN,
+                "semantic loan": SEMANTIC_LOAN,
+                "translit": TRANSLITERATION,
+                "transliteration": TRANSLITERATION,
             }.items()
         ),
         *(
@@ -253,7 +260,7 @@ def test_surf_type_flag_shifts_args_and_sets_the_dashes(
                 "short for": SHORTENING,
                 "deverbal": DERIVED,
                 "nominalization": DERIVED,
-                "reduplication": RelType.REDUPLICATION,
+                "reduplication": REDUPLICATION,
             }.items()
         ),
         (
@@ -274,7 +281,10 @@ def test_surf_type_flag_shifts_args_and_sets_the_dashes(
         (
             "surface analysis",
             ("fr", "abysse", "-al"),
-            [("fr", "abysse", SURFACE, 1), ("fr", "-al", SURFACE, 2)],
+            [
+                ("fr", "abysse", SURFACE_ANALYSIS, 1),
+                ("fr", "-al", SURFACE_ANALYSIS, 2),
+            ],
         ),
         (
             "blend",
@@ -440,8 +450,8 @@ def test_alias_template_keeps_its_own_name_in_the_anchor() -> None:
             ),
             [
                 ("enm", "dixionare", INHERITED, None),
-                ("en", "diction", SURFACE, 1),
-                ("en", "-ary", SURFACE, 2),
+                ("en", "diction", SURFACE_ANALYSIS, 1),
+                ("en", "-ary", SURFACE_ANALYSIS, 2),
             ],
             id="en-dictionary",
         ),
@@ -479,11 +489,11 @@ def test_alias_template_keeps_its_own_name_in_the_anchor() -> None:
                 "bf": SHORTENING,
                 "ellipsis": SHORTENING,
                 "univ": UNIVERBATION,
-                "redup": RelType.REDUPLICATION,
-                "metathesis": RelType.METATHESIS,
-                "translit": RelType.TRANSLITERATION,
-                "sl": RelType.SEMANTIC_LOAN,
-                "influence": RelType.INFLUENCE,
+                "redup": REDUPLICATION,
+                "metathesis": METATHESIS,
+                "translit": TRANSLITERATION,
+                "sl": SEMANTIC_LOAN,
+                "influence": INFLUENCE,
                 "root": ROOT,
             }.items()
         ),
@@ -1630,9 +1640,7 @@ def _character_entry(
 
 
 def _contains_edges(record: WiktextractEntry) -> list[EtymEdge]:
-    return [
-        edge for edge in _edges(record) if edge.rel_type is RelType.CONTAINS
-    ]
+    return [edge for edge in _edges(record) if edge.rel_type is CONTAINS]
 
 
 def test_compounds_list_links_character_to_each_word_cited_on_src() -> None:
