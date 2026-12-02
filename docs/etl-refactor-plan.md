@@ -4,8 +4,8 @@ A review of the `etl/` package's layout and test suite, with a plan to
 restructure the first and cull the second. Reviewed at `a62787e`,
 re-checked against `f39d600` (v0.5.4, 2026-10-12), against `101d4a1`
 (v0.5.8, 2026-11-19), against `3b41fb9` (2026-11-22), and again against
-`d82ecbf` (v0.6.1, 2026-11-30). Step 0 is done (2026-12-01). No other
-step has started.
+`d82ecbf` (v0.6.1, 2026-11-30). Steps 0 to 2 are done (2026-12-01).
+No other step has started.
 
 Line numbers in P7, P8, P10, and the "Re-check at `d82ecbf`" section
 are current. Elsewhere in Part 1 and in the appendices they are as of
@@ -929,6 +929,14 @@ No source logic changes in this phase.
 Expected result: about 389 functions, coverage unchanged, and every
 check in "Checks that must not lapse" still asserted somewhere.
 
+Done (2026-12-01): 388 functions, since the okm test became a row. The
+only coverage lost is `get_language_set`'s line, now deleted, and the
+staging progress log. `winemerchant` and `incomprehensibleness` lost
+their one test, so they went with the 6 fixtures.
+`_require_dump_path` stays: its raise narrows `Config.dump_path`, so
+both go in step 8. `Registry.get_set` is now test-only and stays as
+the registry's set lookup.
+
 ### Phase 2: fold tests into tables
 
 3. Write one `entry(...)` builder for `tests/normalize/` and rewrite
@@ -1000,7 +1008,7 @@ update instead of five tests.
 
 | Question                                    | Proposed default      |
 | ------------------------------------------- | --------------------- |
-| Delete Python `REL_TYPE_LABELS`; TS owns it | yes                   |
+| Delete Python `REL_TYPE_LABELS`; TS owns it | yes, done             |
 | Silent no-language `return`s in `_edges.py` | count them in the log |
 | `Config` keeps only `database_url`          | yes                   |
 | Keep data facts in `test_registry_data.py`  | no, keep 2 invariants |
