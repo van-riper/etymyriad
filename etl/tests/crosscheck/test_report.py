@@ -1,6 +1,7 @@
 """Tests for choosing which dump entries carry an etymology tree."""
 
 import msgspec
+import pytest
 
 from etymyriad.crosscheck import headwords_by_language, tree_headwords
 from etymyriad.normalize import WiktextractEntry
@@ -27,19 +28,21 @@ def test_entry_with_a_tree_flag_is_selected() -> None:
     assert list(tree_headwords(entries)) == [("wine", "en")]
 
 
-def test_entry_without_a_tree_flag_is_skipped() -> None:
-    """An etymon call with no `tree` renders no tree."""
-    entries = [_entry("wine", "en", {"1": "en", "2": ":inh"})]
-    assert list(tree_headwords(entries)) == []
-
-
-def test_other_template_with_a_tree_arg_is_skipped() -> None:
-    """Only the etymon template renders a tree."""
-    entry = {
-        "word": "x",
-        "lang_code": "en",
-        "etymology_templates": [{"name": "inh", "args": {"tree": "1"}}],
-    }
+@pytest.mark.parametrize(
+    "call",
+    [
+        pytest.param(
+            {"name": "etymon", "args": {"1": "en", "2": ":inh"}},
+            id="etymon-without-tree",
+        ),
+        pytest.param(
+            {"name": "inh", "args": {"tree": "1"}}, id="inh-with-tree-arg"
+        ),
+    ],
+)
+def test_call_without_a_tree_is_skipped(call: dict[str, object]) -> None:
+    """Only an etymon call with `tree` renders a tree."""
+    entry = {"word": "x", "lang_code": "en", "etymology_templates": [call]}
     entries = [msgspec.convert(entry, WiktextractEntry)]
     assert list(tree_headwords(entries)) == []
 
@@ -51,31 +54,49 @@ def test_headword_with_several_entries_is_yielded_once() -> None:
     assert list(tree_headwords(entries)) == [("free", "en")]
 
 
-def test_sample_takes_up_to_the_limit_per_language() -> None:
+@pytest.mark.parametrize(
+    ("headwords", "lang_codes", "limit", "expected"),
+    [
+        pytest.param(
+            [
+                ("cat", "en"),
+                ("kitab", "ar"),
+                ("dog", "en"),
+                ("qalam", "ar"),
+                ("bab", "ar"),
+            ],
+            ["ar", "en"],
+            2,
+            {"ar": ["kitab", "qalam"], "en": ["cat", "dog"]},
+            id="limit-per-language",
+        ),
+        pytest.param(
+            [("kitab", "ar"), ("qalam", "ar"), ("cat", "en")],
+            ["ar", "en"],
+            1,
+            {"ar": ["kitab"], "en": ["cat"]},
+            id="full-language-skips-its-next-word",
+        ),
+        pytest.param(
+            [("cat", "en"), ("kitab", "ar")],
+            ["ar"],
+            5,
+            {"ar": ["kitab"]},
+            id="unchosen-language",
+        ),
+        pytest.param(
+            [("cat", "en")], ["zh"], 5, {"zh": []}, id="language-with-no-trees"
+        ),
+    ],
+)
+def test_sample_per_language(
+    headwords: list[tuple[str, str]],
+    lang_codes: list[str],
+    limit: int,
+    expected: dict[str, list[str]],
+) -> None:
     """Each chosen language gets its own quota, in dump order."""
-    headwords = [
-        ("cat", "en"),
-        ("kitab", "ar"),
-        ("dog", "en"),
-        ("qalam", "ar"),
-        ("bab", "ar"),
-    ]
-    assert headwords_by_language(headwords, ["ar", "en"], 2) == {
-        "ar": ["kitab", "qalam"],
-        "en": ["cat", "dog"],
-    }
-
-
-def test_sample_skips_unchosen_languages() -> None:
-    """Only the chosen languages are sampled."""
-    headwords = [("cat", "en"), ("kitab", "ar")]
-    assert headwords_by_language(headwords, ["ar"], 5) == {"ar": ["kitab"]}
-
-
-def test_sample_keeps_a_language_with_no_trees() -> None:
-    """A chosen language with no trees maps to an empty list."""
-    headwords = [("cat", "en")]
-    assert headwords_by_language(headwords, ["zh"], 5) == {"zh": []}
+    assert headwords_by_language(headwords, lang_codes, limit) == expected
 
 
 def test_sample_stops_reading_once_every_quota_is_full() -> None:

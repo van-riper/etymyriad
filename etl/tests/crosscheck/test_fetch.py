@@ -1,6 +1,7 @@
 """Tests for pulling the tree JSON out of a rendered Wiktionary page."""
 
 import httpx
+import pytest
 
 from etymyriad.crosscheck import (
     edited_after_dump,
@@ -35,20 +36,26 @@ def test_page_without_a_tree_returns_none() -> None:
     assert extract_tree("<p>no tree here</p>", "en") is None
 
 
-def test_tree_of_another_language_is_skipped() -> None:
-    """A page lists one tree per language section; take the asked one."""
-    page = _ONE_TREE.format(lang="de", term="de") + _ONE_TREE.format(
-        lang="en", term="en"
-    )
-    assert extract_tree(page, "en") == {"term": "en"}
-
-
-def test_first_tree_of_the_language_wins() -> None:
-    """A language with several etymologies yields the first tree."""
-    page = _ONE_TREE.format(lang="en", term="one") + _ONE_TREE.format(
-        lang="en", term="two"
-    )
-    assert extract_tree(page, "en") == {"term": "one"}
+@pytest.mark.parametrize(
+    ("page", "expected"),
+    [
+        pytest.param(
+            _ONE_TREE.format(lang="de", term="de")
+            + _ONE_TREE.format(lang="en", term="en"),
+            {"term": "en"},
+            id="another-language-skipped",
+        ),
+        pytest.param(
+            _ONE_TREE.format(lang="en", term="one")
+            + _ONE_TREE.format(lang="en", term="two"),
+            {"term": "one"},
+            id="first-tree-wins",
+        ),
+    ],
+)
+def test_tree_selection(page: str, expected: dict[str, str]) -> None:
+    """A page has one tree per section; take the asked language's first."""
+    assert extract_tree(page, "en") == expected
 
 
 def _wiktionary(
@@ -117,43 +124,63 @@ def _latest_revisions(
     return httpx.Client(transport=httpx.MockTransport(handle)), requests
 
 
-def test_page_edited_on_the_dump_day_counts_as_edited() -> None:
-    """The dump is taken partway through its day; it may lack the edit."""
-    client, _ = _latest_revisions({"vinum": "2026-10-01T17:22:31Z"})
-    assert edited_after_dump(client, "la", "vīnum", "2026-10-01")
+@pytest.mark.parametrize(
+    ("timestamps", "lang_code", "term", "expected"),
+    [
+        pytest.param(
+            {"vinum": "2026-10-01T17:22:31Z"},
+            "la",
+            "vīnum",
+            True,
+            id="la-vinum-edited-on-dump-day",
+        ),
+        pytest.param(
+            {"vinum": "2026-09-30T23:59:59Z"},
+            "la",
+            "vīnum",
+            False,
+            id="la-vinum-edited-the-day-before",
+        ),
+        pytest.param({}, "gem-pro", "*wīną", False, id="gem-pro-missing-page"),
+    ],
+)
+def test_edit_counts_from_the_dump_day(
+    timestamps: dict[str, str], lang_code: str, term: str, *, expected: bool
+) -> None:
+    """The dump may lack an edit made on its own day; no page, no edit."""
+    client, _ = _latest_revisions(timestamps)
+    assert edited_after_dump(client, lang_code, term, "2026-10-01") is expected
 
 
-def test_page_untouched_since_before_the_dump_is_not_edited() -> None:
-    """A page whose last edit predates the dump renders as dumped."""
-    client, _ = _latest_revisions({"vinum": "2026-09-30T23:59:59Z"})
-    assert not edited_after_dump(client, "la", "vīnum", "2026-10-01")
+_YOS = "Reconstruction:Proto-Indo-European/-yós"
 
 
-def test_lookup_tries_the_term_with_and_without_marks() -> None:
-    """Trees show diacritics some page titles drop, and keep others."""
-    client, requests = _latest_revisions({"οἶνος": "2026-11-01T00:00:00Z"})
-    assert edited_after_dump(client, "grc", "οἶνος", "2026-10-01")
-    assert set(requests[0].url.params["titles"].split("|")) == {
-        "οἶνος",
-        "οινος",
-    }
-
-
-def test_missing_page_is_not_edited() -> None:
-    """A term with no page of its own has no edit to blame."""
-    client, _ = _latest_revisions({})
-    assert not edited_after_dump(client, "gem-pro", "*wīną", "2026-10-01")
-
-
-def test_reconstruction_is_looked_up_under_its_namespace() -> None:
-    """A starred term's page lives at Reconstruction:<language>/<term>."""
-    title = "Reconstruction:Proto-Indo-European/-yós"
-    client, requests = _latest_revisions({title: "2026-11-05T07:14:06Z"})
-    assert edited_after_dump(client, "ine-pro", "*-yós", "2026-10-01")
-    assert set(requests[0].url.params["titles"].split("|")) == {
-        title,
-        "Reconstruction:Proto-Indo-European/-yos",
-    }
+@pytest.mark.parametrize(
+    ("timestamps", "lang_code", "term", "titles"),
+    [
+        pytest.param(
+            {"οἶνος": "2026-11-01T00:00:00Z"},
+            "grc",
+            "οἶνος",
+            {"οἶνος", "οινος"},
+            id="grc-oinos",
+        ),
+        pytest.param(
+            {_YOS: "2026-11-05T07:14:06Z"},
+            "ine-pro",
+            "*-yós",
+            {_YOS, "Reconstruction:Proto-Indo-European/-yos"},
+            id="ine-pro-yos",
+        ),
+    ],
+)
+def test_edit_check_titles(
+    timestamps: dict[str, str], lang_code: str, term: str, titles: set[str]
+) -> None:
+    """The term is looked up with and without marks, in its namespace."""
+    client, requests = _latest_revisions(timestamps)
+    assert edited_after_dump(client, lang_code, term, "2026-10-01")
+    assert set(requests[0].url.params["titles"].split("|")) == titles
 
 
 def test_reconstruction_in_an_unknown_language_is_not_edited() -> None:
