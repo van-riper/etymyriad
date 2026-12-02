@@ -8,7 +8,6 @@ etymology section of an ancestor an edge means.
 
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import NamedTuple
 
 # A Wiktionary language code suffix marking a reconstructed proto-language
 # (e.g. "gem-pro" for Proto-Germanic).
@@ -40,49 +39,6 @@ class RelType(StrEnum):
     SEMANTIC_LOAN = "semantic_loan"
     ALT_FORM = "alt_form"
     CONTAINS = "contains"
-
-
-class RelTypeLabel(NamedTuple):
-    """A relation type's display form, for the web app's edge labels.
-
-    Attributes:
-        abbreviation: Short form shown directly on an edge.
-        full_name: Unabbreviated form, shown on hover/tap.
-    """
-
-    abbreviation: str
-    full_name: str
-
-
-# For display in the web app's edge labels. Kept here as the
-# canonical source; mirrored by web/src/lib/shared/types.ts's
-# REL_TYPE_LABELS.
-REL_TYPE_LABELS: dict[RelType, RelTypeLabel] = {
-    RelType.INHERITED: RelTypeLabel("inh.", "Inherited"),
-    RelType.BORROWED: RelTypeLabel("bor.", "Borrowed"),
-    RelType.LEARNED_BORROWING: RelTypeLabel("l.bor.", "Learned borrowing"),
-    RelType.SEMI_LEARNED_BORROWING: RelTypeLabel(
-        "s.l.bor.", "Semi-learned borrowing"
-    ),
-    RelType.DERIVED: RelTypeLabel("der.", "Derived"),
-    RelType.ROOT: RelTypeLabel("root", "Root"),
-    RelType.AFFIX: RelTypeLabel("affix", "Affix"),
-    RelType.COMPOUND: RelTypeLabel("comp.", "Compound"),
-    RelType.CALQUE: RelTypeLabel("calque", "Calque"),
-    RelType.MENTION: RelTypeLabel("ment.", "Mention"),
-    RelType.SURFACE_ANALYSIS: RelTypeLabel("s.a.", "Surface analysis"),
-    RelType.INFLECTION: RelTypeLabel("infl.", "Inflection"),
-    RelType.BLEND: RelTypeLabel("blend", "Blend"),
-    RelType.SHORTENING: RelTypeLabel("short.", "Shortening"),
-    RelType.UNIVERBATION: RelTypeLabel("univ.", "Univerbation"),
-    RelType.INFLUENCE: RelTypeLabel("influ.", "Influenced by"),
-    RelType.REDUPLICATION: RelTypeLabel("redup.", "Reduplication"),
-    RelType.METATHESIS: RelTypeLabel("metath.", "Metathesis"),
-    RelType.TRANSLITERATION: RelTypeLabel("translit.", "Transliteration"),
-    RelType.SEMANTIC_LOAN: RelTypeLabel("s.loan", "Semantic loan"),
-    RelType.ALT_FORM: RelTypeLabel("alt.", "Alternative form"),
-    RelType.CONTAINS: RelTypeLabel("cont.", "Contains"),
-}
 
 
 _MAX_SECTION = 32_767

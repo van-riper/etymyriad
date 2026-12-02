@@ -600,8 +600,8 @@ legibility floor) and 2.
 - Random word. `/api/terms/random` picks a random id within `pickable_term`'s
   range and takes the next row, which avoids `ORDER BY random()` at the cost of
   a skew from id gaps.
-- Shared types. `web/src/lib/shared/types.ts` mirrors the schema, and its
-  relation labels mirror `model.py`.
+- Shared types. `web/src/lib/shared/types.ts` mirrors the schema and holds
+  the only copy of the relation labels.
 
 ## 9. Hosting and deployment
 

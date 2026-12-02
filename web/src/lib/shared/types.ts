@@ -57,8 +57,7 @@ export type EtymRelType =
   | 'alt_form'
   | 'contains';
 
-// Mirrors etl/src/etymyriad/model.py's REL_TYPE_LABELS (the canonical
-// source). Rendered as an edge's <abbr title={full}>{abbr}</abbr>.
+// Rendered as an edge's <abbr title={full}>{abbr}</abbr>.
 export const REL_TYPE_LABELS: Record<
   EtymRelType,
   { abbr: string; full: string }
