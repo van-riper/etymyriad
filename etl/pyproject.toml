@@ -46,6 +46,7 @@ addopts = [
   "--import-mode=importlib",
   "--tb=short",
 ]
+pythonpath = ["."]
 testpaths = ["tests"]
 
 [tool.ruff]
