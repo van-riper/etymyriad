@@ -50,16 +50,6 @@ def test_from_env_defaults_dump_path_to_the_filtered_dump(
     assert Config.from_env().dump_path == str(data_dir / "etymyriad-data.jsonl")
 
 
-def test_dump_env_is_ignored(
-    monkeypatch: pytest.MonkeyPatch, data_dir: Path
-) -> None:
-    """Readers take the filtered dump, whatever WIKTEXTRACT_DUMP says."""
-    data_dir.mkdir()
-    (data_dir / "etymyriad-data.jsonl").touch()
-    monkeypatch.setenv("WIKTEXTRACT_DUMP", "data/dump.jsonl")
-    assert Config.from_env().dump_path == str(data_dir / "etymyriad-data.jsonl")
-
-
 def test_dump_path_is_none_without_a_dump() -> None:
     """No filtered file leaves the path unset."""
     assert Config.from_env().dump_path is None

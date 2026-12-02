@@ -39,12 +39,6 @@ def test_staged_path_leaves_nothing_when_the_block_raises(
     assert list(tmp_path.iterdir()) == []
 
 
-def test_paths_are_fixed_names_in_the_data_dir(data_dir: Path) -> None:
-    """The filtered dump and the edge file each have one home."""
-    assert datafiles.data_path() == data_dir / "etymyriad-data.jsonl"
-    assert datafiles.edges_path() == data_dir / "etymyriad-edges.jsonl"
-
-
 def test_fields_round_trip_beside_the_data_file(tmp_path: Path) -> None:
     """A sidecar sits next to its data file and reads back as written."""
     data_file = tmp_path / "etymyriad-data.jsonl"

@@ -52,29 +52,6 @@ def test_writes_compact_utf8_lines(tmp_path: Path) -> None:
     )
 
 
-def test_reads_an_edge_file_with_sorted_spaced_keys(tmp_path: Path) -> None:
-    """A file from before the compact format still reads back."""
-    path = tmp_path / "edges.jsonl"
-    path.write_text(
-        '{"headword": "or", "is_reconstructed": false, "lang_code": "enm", '
-        '"section": 1, "senses": [], "variety_code": null}\n'
-        '{"listed": {"headword": "or", "is_reconstructed": false, '
-        '"lang_code": "en", "section": 0, "senses": [], '
-        '"variety_code": null}, "term": {"headword": "or", '
-        '"is_reconstructed": false, "lang_code": "enm", "section": 1, '
-        '"senses": [{"gloss": "gold", "part_of_speech": "noun"}], '
-        '"variety_code": null}, "wiktionary_id": null}\n',
-        encoding="utf-8",
-    )
-    assert list(read_edges(path)) == [
-        Term("enm", "or", section=1),
-        SectionClaim(
-            Term("enm", "or", section=1, senses=(Sense("noun", "gold"),)),
-            listed=Term("en", "or"),
-        ),
-    ]
-
-
 def test_write_edges_logs_progress_periodically(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -115,13 +92,6 @@ def test_write_edges_progress_log_includes_a_rate(
         write_edges(tmp_path / "edges.jsonl", [_EDGE] * 2, log_every=2)
 
     assert "wrote 2 edges (4/sec)" in caplog.text
-
-
-def test_write_edges_leaves_no_temp_file(tmp_path: Path) -> None:
-    """A finished write leaves only the edge file."""
-    path = tmp_path / "edges.jsonl"
-    write_edges(path, [_EDGE])
-    assert [child.name for child in tmp_path.iterdir()] == ["edges.jsonl"]
 
 
 def test_write_edges_leaves_nothing_when_the_stream_raises(

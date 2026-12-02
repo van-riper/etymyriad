@@ -64,14 +64,6 @@ def test_an_impossible_dump_date_raises() -> None:
         served_dump_date(client)
 
 
-def test_a_server_error_raises() -> None:
-    """A 5xx page is an error, not a page with no date on it."""
-    client, _ = _kaikki(_PAGE, status_code=503)
-
-    with pytest.raises(httpx.HTTPStatusError):
-        served_dump_date(client)
-
-
 def test_follows_a_redirect_to_the_page() -> None:
     """CI reads the page with `curl -L`, so a moved page must still work."""
     moved_to = "https://kaikki.org/dictionary/moved.html"

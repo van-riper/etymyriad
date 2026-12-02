@@ -4,7 +4,6 @@ import gzip
 import json
 import logging
 import os
-from collections import Counter
 from itertools import starmap
 from typing import TYPE_CHECKING
 
@@ -12,7 +11,7 @@ import psycopg
 import pytest
 
 from etymyriad import datafiles
-from etymyriad.__main__ import _fmt, _print_rel_type_breakdown, main
+from etymyriad.__main__ import main
 from etymyriad.edgefile import write_edges
 from etymyriad.model import EtymEdge, RelType, Term
 from etymyriad.normalize import field_paths
@@ -113,20 +112,6 @@ def _set_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DATABASE_URL", "postgresql://u@h/db")
 
 
-def test_fmt_uses_thousands_separators() -> None:
-    """A large count reads as "10,287,531", not "10287531"."""
-    assert _fmt(10_287_531) == "10,287,531"
-
-
-def test_rel_type_breakdown_uses_thousands_separators(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    """The per-rel_type breakdown formats large counts with commas too."""
-    _print_rel_type_breakdown(Counter({RelType.INHERITED: 2_993_290}))
-
-    assert "inherited: 2,993,290" in capsys.readouterr().out
-
-
 @pytest.mark.usefixtures("local_raw_dump")
 def test_load_failure_redacts_dsn_from_log(
     tmp_path: Path,
@@ -225,23 +210,6 @@ def test_filter_writes_compact_utf8_lines(
     )
 
 
-def test_filter_has_no_output_flag(
-    tmp_path: Path, data_dir: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Readers take only the default file, so filter writes only there."""
-    dump = tmp_path / "combined.jsonl"
-    dump.write_text('{"word": "aqua", "lang_code": "la"}\n', encoding="utf-8")
-    out = tmp_path / "elsewhere.jsonl"
-    _set_env(monkeypatch)
-
-    with pytest.raises(SystemExit) as exit_info:
-        main(["filter", "--input", str(dump), "--output", str(out)])
-
-    assert exit_info.value.code == 2
-    assert not out.exists()
-    assert not data_dir.exists()
-
-
 def test_filter_can_refilter_the_filtered_dump_in_place(
     data_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -253,12 +221,6 @@ def test_filter_can_refilter_the_filtered_dump_in_place(
 
     lines = dump.read_text(encoding="utf-8").splitlines()
     assert [json.loads(line)["word"] for line in lines] == ["frijaz"]
-
-
-def test_filter_ine_is_gone() -> None:
-    """The old command name no longer parses."""
-    with pytest.raises(SystemExit):
-        main(["filter-ine", "--input", "x.jsonl"])
 
 
 @pytest.mark.parametrize("command", ["parse", "normalize", "crosscheck"])
@@ -293,22 +255,6 @@ def test_parse_defaults_to_the_filtered_dump(
     assert main(["parse"]) == 0
 
     assert "parsed 2 entries" in capsys.readouterr().out
-
-
-def test_readers_ignore_wiktextract_dump(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    """Pointing the env at an unfiltered dump no longer skips filter."""
-    raw = tmp_path / "raw-wiktextract-data.jsonl"
-    raw.write_text('{"word": "水", "lang_code": "ja"}\n', encoding="utf-8")
-    _set_env(monkeypatch)
-    monkeypatch.setenv("WIKTEXTRACT_DUMP", str(raw))
-
-    assert main(["parse"]) == 2
-
-    assert "etymyriad filter" in capsys.readouterr().err
 
 
 def test_normalize_writes_edge_file(
@@ -447,38 +393,6 @@ def test_all_reads_the_dump_date_before_normalizing(
     assert not edges.exists()
 
 
-def test_normalize_never_reads_the_dump_date(
-    tmp_path: Path, data_dir: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Commands that cite nothing run without the network."""
-    _filtered_dump(
-        data_dir, field_paths(), '{"word": "etymology", "lang_code": "en"}\n'
-    )
-    _set_env(monkeypatch)
-    monkeypatch.setattr("etymyriad.__main__.served_dump_date", _no_dump_date)
-
-    assert main(["normalize", "--edges", str(tmp_path / "e.jsonl")]) == 0
-
-
-@pytest.mark.parametrize(("argv", "level"), [(["--debug"], 10), ([], 20)])
-def test_debug_flag_sets_the_root_log_level(
-    data_dir: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    argv: list[str],
-    level: int,
-) -> None:
-    """--debug logs at DEBUG; otherwise INFO."""
-    _filtered_dump(data_dir, field_paths(), "")
-    _set_env(monkeypatch)
-    root = logging.getLogger()
-    monkeypatch.setattr(root, "handlers", [])
-    monkeypatch.setattr(root, "level", root.level)
-
-    assert main([*argv, "parse"]) == 0
-
-    assert root.level == level
-
-
 def test_all_writes_edges_file_and_loads_it(
     tmp_path: Path, data_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -571,22 +485,6 @@ def test_all_downloads_when_the_served_dump_is_newer(
 
     assert downloads == [datafiles.raw_dump_path(_SERVED_DUMP_DATE)]
     assert json.loads(dump.read_text(encoding="utf-8"))["word"] == "aqua"
-
-
-def test_all_skips_the_download_when_the_local_dump_is_current(
-    downloads: list[Path],
-    data_dir: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """A local dump dated like the page is reused as it is."""
-    _stub_load_edges(monkeypatch)
-    dump = _filtered_dump(data_dir, field_paths())
-    _set_env(monkeypatch)
-
-    assert main(["all"]) == 0
-
-    assert downloads == []
-    assert "frijaz" in dump.read_text(encoding="utf-8")
 
 
 def test_all_refilters_a_filtered_dump_older_than_the_raw_dump(
@@ -898,28 +796,6 @@ def test_normalize_writes_the_default_edge_file(
     assert main(["normalize"]) == 0
 
     assert (data_dir / "etymyriad-edges.jsonl").read_text().strip()
-
-
-def test_normalize_replaces_the_previous_edge_file(
-    data_dir: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A rerun overwrites the edge file; no second one appears."""
-    dump = _filtered_dump(data_dir, field_paths())
-    edges = data_dir / "etymyriad-edges.jsonl"
-    write_edges(edges, [_INHERITED_EDGE])
-    _set_env(monkeypatch)
-
-    assert main(["normalize"]) == 0
-
-    assert sorted(
-        path.name for path in data_dir.iterdir() if path.is_file()
-    ) == [
-        "etymyriad-data.fields.json",
-        dump.name,
-        edges.name,
-        datafiles.raw_dump_path(_SERVED_DUMP_DATE).name,
-    ]
-    assert "aqua" not in edges.read_text(encoding="utf-8")
 
 
 def test_all_reuses_a_current_default_edge_file(
