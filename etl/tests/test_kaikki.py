@@ -1,5 +1,6 @@
 """Tests for reading the served dump date off kaikki.org."""
 
+import itertools
 import logging
 from typing import TYPE_CHECKING
 
@@ -172,50 +173,62 @@ def _chunked_dump(
     return httpx.Client(transport=httpx.MockTransport(handle))
 
 
-def _fake_clock(
-    monkeypatch: pytest.MonkeyPatch, readings_seconds: list[float]
-) -> None:
-    """Make the download read these times, one per clock call."""
-    readings = iter(readings_seconds)
+@pytest.fixture
+def _progress_clock(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Log every 10 seconds on a clock that moves 6 seconds per read."""
+    monkeypatch.setattr("etymyriad.kaikki.DUMP_PROGRESS_INTERVAL_SECONDS", 10)
+    readings = itertools.count(0, 6)
     monkeypatch.setattr("etymyriad.kaikki.monotonic", lambda: next(readings))
 
 
-def test_download_logs_progress_against_the_known_size(
+@pytest.mark.usefixtures("_progress_clock")
+@pytest.mark.parametrize(
+    ("chunks", "content_length", "expected"),
+    [
+        pytest.param(
+            [b"aaaa", b"bbbb", b"cc", b"dd"],
+            12,
+            [
+                "downloading the raw dump (12 B)",
+                "downloaded 8 B of 12 B (66%)",
+                "downloaded 12 B of 12 B (100%)",
+                "downloaded the raw dump (12 B)",
+            ],
+            id="known-size",
+        ),
+        pytest.param(
+            [b"aa", b"aa", b"bb"],
+            None,
+            [
+                "downloading the raw dump (size unknown)",
+                "downloaded 4 B",
+                "downloaded the raw dump (6 B)",
+            ],
+            id="unknown-size",
+        ),
+        pytest.param(
+            [b"aa", b"aa", b"bb"],
+            5 * 1024**3 // 2,
+            [
+                "downloading the raw dump (2.50 GiB)",
+                "downloaded 4 B of 2.50 GiB (0%)",
+                "downloaded the raw dump (6 B)",
+            ],
+            id="gib-size",
+        ),
+    ],
+)
+def test_download_logs_progress(
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
+    chunks: list[bytes],
+    content_length: int | None,
+    expected: list[str],
 ) -> None:
-    """Each elapsed interval logs the bytes so far and the percent done."""
-    monkeypatch.setattr("etymyriad.kaikki.DUMP_PROGRESS_INTERVAL_SECONDS", 10)
-    _fake_clock(monkeypatch, [0, 5, 11, 15, 22])
-    client = _chunked_dump([b"aaaa", b"bbbb", b"cc", b"dd"], content_length=12)
+    """Each elapsed interval logs the bytes so far, and the percent if known."""
+    client = _chunked_dump(chunks, content_length=content_length)
 
     with caplog.at_level(logging.INFO, logger="etymyriad.kaikki"):
         download_raw_dump(client, tmp_path / "dump.jsonl.gz")
 
-    assert [record.getMessage() for record in caplog.records] == [
-        "downloading the raw dump (12 B)",
-        "downloaded 8 B of 12 B (66%)",
-        "downloaded 12 B of 12 B (100%)",
-        "downloaded the raw dump (12 B)",
-    ]
-
-
-def test_download_logs_progress_without_a_known_size(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    """With no Content-Length the log still shows bytes so far."""
-    monkeypatch.setattr("etymyriad.kaikki.DUMP_PROGRESS_INTERVAL_SECONDS", 10)
-    _fake_clock(monkeypatch, [0, 11, 12])
-    client = _chunked_dump([b"aaaa", b"bb"], content_length=None)
-
-    with caplog.at_level(logging.INFO, logger="etymyriad.kaikki"):
-        download_raw_dump(client, tmp_path / "dump.jsonl.gz")
-
-    assert [record.getMessage() for record in caplog.records] == [
-        "downloading the raw dump (size unknown)",
-        "downloaded 4 B",
-        "downloaded the raw dump (6 B)",
-    ]
+    assert [record.getMessage() for record in caplog.records] == expected

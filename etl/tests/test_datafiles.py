@@ -60,27 +60,24 @@ def _touch_at(path: Path, seconds: int) -> Path:
     return path
 
 
-@pytest.mark.parametrize("edges_seconds", [2_000, 1_000])
-def test_is_current_when_the_edge_file_is_no_older(
-    tmp_path: Path, edges_seconds: int
+@pytest.mark.parametrize(
+    ("edges_seconds", "expected"),
+    [
+        pytest.param(2_000, True, id="newer"),
+        pytest.param(1_000, True, id="equal"),
+        pytest.param(999, False, id="older"),
+        pytest.param(None, False, id="missing"),
+    ],
+)
+def test_is_current(
+    tmp_path: Path, edges_seconds: int | None, *, expected: bool
 ) -> None:
-    """An edge file written at or after its dump is current."""
+    """An edge file is current only if it exists and is no older."""
     dump = _touch_at(tmp_path / "dump.jsonl", 1_000)
-    edges = _touch_at(tmp_path / "edges.jsonl", edges_seconds)
-    assert datafiles.is_current(edges, dump)
-
-
-def test_is_not_current_when_the_dump_is_newer(tmp_path: Path) -> None:
-    """A dump rewritten after its edge file makes the edge file stale."""
-    dump = _touch_at(tmp_path / "dump.jsonl", 1_000)
-    edges = _touch_at(tmp_path / "edges.jsonl", 999)
-    assert not datafiles.is_current(edges, dump)
-
-
-def test_is_current_is_false_for_a_missing_edge_file(tmp_path: Path) -> None:
-    """An edge file that doesn't exist can't be current."""
-    dump = _touch_at(tmp_path / "dump.jsonl", 1_000)
-    assert not datafiles.is_current(tmp_path / "gone.jsonl", dump)
+    edges = tmp_path / "edges.jsonl"
+    if edges_seconds is not None:
+        _touch_at(edges, edges_seconds)
+    assert datafiles.is_current(edges, dump) is expected
 
 
 def test_raw_dump_path_names_the_dump_date(data_dir: Path) -> None:

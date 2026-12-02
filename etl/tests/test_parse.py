@@ -29,69 +29,60 @@ def test_stream_reads_gzip_dump(tmp_path: Path) -> None:
     assert words == ["alpha", "beta"]
 
 
-def test_stream_skips_malformed_lines(tmp_path: Path) -> None:
-    """A line that is not valid JSON is skipped, not fatal."""
-    dump = _write(
-        tmp_path / "dump.jsonl",
-        '{"word": "alpha", "lang_code": "en"}',
-        "this is not json",
-        '{"word": "beta", "lang_code": "en"}',
-    )
-    words = [entry.word for entry in stream_entries(dump)]
-    assert words == ["alpha", "beta"]
-
-
-def test_stream_logs_malformed_line_number(
+@pytest.mark.parametrize(
+    ("line", "expected_warnings"),
+    [
+        pytest.param(
+            "this is not json",
+            ["skipping malformed JSONL at line 2"],
+            id="not-json",
+        ),
+        pytest.param(
+            '{"lang_code": "en"}',
+            ["skipping malformed entry at line 2"],
+            id="missing-word",
+        ),
+        pytest.param(
+            '{"word": "etymology"}',
+            ["skipping malformed entry at line 2"],
+            id="missing-lang-code",
+        ),
+        pytest.param(
+            '{"word": "", "lang_code": "en"}',
+            ["skipping malformed entry at line 2"],
+            id="empty-word",
+        ),
+        pytest.param(
+            '{"word": "etymology", "lang_code": ""}',
+            ["skipping malformed entry at line 2"],
+            id="empty-lang-code",
+        ),
+        pytest.param(
+            '{"title": "point of the compass", "redirect": "compass point", '
+            '"pos": "hard-redirect"}',
+            [],
+            id="point-of-the-compass-redirect",
+        ),
+        pytest.param("", [], id="blank-line"),
+    ],
+)
+def test_stream_skips_a_line_naming_no_entry(
     tmp_path: Path,
     caplog: pytest.LogCaptureFixture,
+    line: str,
+    expected_warnings: list[str],
 ) -> None:
-    """A skipped line is logged as a warning naming its line number."""
+    """A line naming no entry is skipped, with a warning unless it is benign."""
     dump = _write(
         tmp_path / "dump.jsonl",
         '{"word": "alpha", "lang_code": "en"}',
-        "this is not json",
-    )
-    with caplog.at_level(logging.WARNING):
-        list(stream_entries(dump))
-    warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
-    assert len(warnings) == 1
-    assert "2" in warnings[0].getMessage()
-
-
-@pytest.mark.parametrize(
-    "line",
-    [
-        '{"lang_code": "en"}',
-        '{"word": "etymology"}',
-        '{"word": "", "lang_code": "en"}',
-        '{"word": "etymology", "lang_code": ""}',
-    ],
-    ids=["missing-word", "missing-lang-code", "empty-word", "empty-lang-code"],
-)
-def test_stream_skips_an_entry_naming_no_word(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture, line: str
-) -> None:
-    """An entry without a word and language is logged, not a bogus term."""
-    dump = _write(
-        tmp_path / "dump.jsonl", line, '{"word": "beta", "lang_code": "en"}'
-    )
-    with caplog.at_level(logging.WARNING):
-        words = [entry.word for entry in stream_entries(dump)]
-    assert words == ["beta"]
-    assert "malformed entry at line 1" in caplog.text
-
-
-def test_stream_skips_a_redirect_quietly(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture
-) -> None:
-    """A page redirect names no entry, so skipping it is no warning."""
-    dump = _write(
-        tmp_path / "dump.jsonl",
-        '{"title": "point of the compass", "redirect": "compass point", '
-        '"pos": "hard-redirect"}',
+        line,
         '{"word": "beta", "lang_code": "en"}',
     )
     with caplog.at_level(logging.WARNING):
         words = [entry.word for entry in stream_entries(dump)]
-    assert words == ["beta"]
-    assert not caplog.records
+    assert words == ["alpha", "beta"]
+    assert [
+        (record.levelno, record.getMessage().split(":")[0])
+        for record in caplog.records
+    ] == [(logging.WARNING, message) for message in expected_warnings]

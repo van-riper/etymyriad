@@ -1,5 +1,6 @@
 """Tests for the edge JSONL intermediate."""
 
+import itertools
 import logging
 from typing import TYPE_CHECKING
 
@@ -52,46 +53,47 @@ def test_writes_compact_utf8_lines(tmp_path: Path) -> None:
     )
 
 
-def test_write_edges_logs_progress_periodically(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture
-) -> None:
-    """write_edges logs once per `log_every` lines written."""
+def test_read_edges_skips_blank_lines(tmp_path: Path) -> None:
+    """Blank and whitespace-only lines read back as nothing."""
     path = tmp_path / "edges.jsonl"
-
-    with caplog.at_level(logging.INFO, logger="etymyriad.edgefile"):
-        write_edges(path, [_EDGE] * 3, log_every=2)
-
-    assert [r.message.split(" (")[0] for r in caplog.records] == [
-        "wrote 2 edges",
-        "wrote 3 edges",
-    ]
+    write_edges(path, [_EDGE, _LONE])
+    first, second = path.read_bytes().splitlines(keepends=True)
+    path.write_bytes(b"\n" + first + b"  \n" + second + b"\n")
+    assert list(read_edges(path)) == [_EDGE, _LONE]
 
 
-def test_write_edges_does_not_repeat_a_final_periodic_log(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture
-) -> None:
-    """A total that lands on `log_every` is logged once, not twice."""
-    with caplog.at_level(logging.INFO, logger="etymyriad.edgefile"):
-        write_edges(tmp_path / "edges.jsonl", [_EDGE] * 4, log_every=2)
-
-    assert len(caplog.records) == 2
-
-
-def test_write_edges_progress_log_includes_a_rate(
+@pytest.mark.parametrize(
+    ("count", "expected"),
+    [
+        pytest.param(
+            3,
+            ["wrote 2 edges (4/sec)", "wrote 3 edges (3/sec)"],
+            id="periodic-then-final",
+        ),
+        pytest.param(
+            4,
+            ["wrote 2 edges (4/sec)", "wrote 4 edges (4/sec)"],
+            id="final-on-the-interval",
+        ),
+    ],
+)
+def test_write_edges_logs_progress_with_a_rate(
     tmp_path: Path,
     caplog: pytest.LogCaptureFixture,
     monkeypatch: pytest.MonkeyPatch,
+    count: int,
+    expected: list[str],
 ) -> None:
-    """The progress line shows items per second since the start."""
-    clock = iter([0.0, 0.5])
+    """Progress logs every `log_every` lines, then the total once."""
+    clock = itertools.count(0.0, 0.5)
     monkeypatch.setattr(
         "etymyriad.edgefile.time.monotonic", lambda: next(clock)
     )
 
     with caplog.at_level(logging.INFO, logger="etymyriad.edgefile"):
-        write_edges(tmp_path / "edges.jsonl", [_EDGE] * 2, log_every=2)
+        write_edges(tmp_path / "edges.jsonl", [_EDGE] * count, log_every=2)
 
-    assert "wrote 2 edges (4/sec)" in caplog.text
+    assert [record.getMessage() for record in caplog.records] == expected
 
 
 def test_write_edges_leaves_nothing_when_the_stream_raises(

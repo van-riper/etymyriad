@@ -48,27 +48,35 @@ def test_reltype_values_mirror_sql_enum() -> None:
     assert {member.value for member in RelType} == sql_values
 
 
-def test_section_claim_needs_a_numbered_section() -> None:
-    """A claim ties a link to Etymology N, so N can't be 0."""
-    with pytest.raises(ValueError, match="numbered section"):
-        SectionClaim(Term("en", "or"), wiktionary_id="conj")
-
-
 @pytest.mark.parametrize(
-    ("wiktionary_id", "listed", "reading"),
+    ("section", "wiktionary_id", "listed", "reading", "error"),
     [
-        pytest.param(None, None, None, id="none"),
-        pytest.param("conj", Term("en", "nor"), None, id="id and listed"),
-        pytest.param("conj", None, "麻", id="id and reading"),
+        pytest.param(
+            0, "conj", None, None, "numbered section", id="unnumbered"
+        ),
+        pytest.param(1, None, None, None, "exactly one", id="none"),
+        pytest.param(
+            1,
+            "conj",
+            Term("en", "nor"),
+            None,
+            "exactly one",
+            id="id-and-listed",
+        ),
+        pytest.param(1, "conj", None, "麻", "exactly one", id="id-and-reading"),
     ],
 )
-def test_section_claim_states_exactly_one_thing(
-    wiktionary_id: str | None, listed: Term | None, reading: str | None
+def test_section_claim_rejects_an_invalid_claim(
+    section: int,
+    wiktionary_id: str | None,
+    listed: Term | None,
+    reading: str | None,
+    error: str,
 ) -> None:
-    """A claim is one declared id, one listed term, or one reading."""
-    with pytest.raises(ValueError, match="exactly one"):
+    """A claim ties one id, listed term, or reading to Etymology N > 0."""
+    with pytest.raises(ValueError, match=error):
         SectionClaim(
-            Term("en", "or", section=1),
+            Term("en", "or", section=section),
             wiktionary_id=wiktionary_id,
             listed=listed,
             reading=reading,
