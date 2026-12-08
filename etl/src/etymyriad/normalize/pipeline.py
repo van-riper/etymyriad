@@ -3,7 +3,6 @@
 import logging
 import pickle
 import tempfile
-import unicodedata
 from collections import Counter
 from dataclasses import replace
 from typing import TYPE_CHECKING
@@ -12,12 +11,15 @@ from etymyriad.config import UNMAPPED_LOG_LIMIT
 from etymyriad.languages import resolve_language
 from etymyriad.model import RelType
 from etymyriad.normalize.edges import (
-    COMPOUNDS_LIST_LANGUAGE,
     edges_from_entry,
     unmapped_relation_names,
 )
+from etymyriad.normalize.scripts.cjk import (
+    COMPOUNDS_LIST_LANGUAGE,
+    listed_compounds,
+)
 from etymyriad.normalize.sections import section_claims
-from etymyriad.normalize.terms import term_of_entry
+from etymyriad.normalize.terms import TermKey, length_folded, term_of_entry
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator
@@ -27,33 +29,11 @@ if TYPE_CHECKING:
 
 _log = logging.getLogger(__name__)
 
-type _TermKey = tuple[str, str]
-
 # Edges replayed once the whole stream is known, never yielded inline.
 _DEFERRED_REL_TYPES = frozenset({RelType.INFLECTION, RelType.CONTAINS})
 
-# Macron and breve, the marks the loader's stub alias also strips.
-_LENGTH_MARKS = str.maketrans("", "", "\u0304\u0306")
 
-
-def _length_folded(key: _TermKey) -> _TermKey:
-    """Drop vowel-length marks from a key's headword.
-
-    A form_of target often spells its lemma with macrons or breves the
-    lemma's page title omits (la "signō" for "signo").
-
-    Args:
-        key: A term key.
-
-    Returns:
-        The key with its headword decomposed and its length marks gone.
-    """
-    lang_code, headword = key
-    decomposed = unicodedata.normalize("NFD", headword)
-    return lang_code, decomposed.translate(_LENGTH_MARKS)
-
-
-def _lemma_page(lemma: Term, pages: set[_TermKey]) -> Term | None:
+def _lemma_page(lemma: Term, pages: set[TermKey]) -> Term | None:
     """Find the spelling under which a form_of lemma has a page.
 
     A lemma cited with stress marks (bg "пека́") is titled without them
@@ -70,13 +50,13 @@ def _lemma_page(lemma: Term, pages: set[_TermKey]) -> Term | None:
         The lemma as cited, or as its page titles spell it, whichever
         has a page first; None when neither has one.
     """
-    if _length_folded(lemma.key) in pages:
+    if length_folded(lemma.key) in pages:
         return lemma
     language = resolve_language(lemma.lang_code)
     if language is None:
         return None
     titled = replace(lemma, headword=language.strip_diacritics(lemma.headword))
-    return titled if _length_folded(titled.key) in pages else None
+    return titled if length_folded(titled.key) in pages else None
 
 
 class _EdgeSpool:
@@ -114,7 +94,7 @@ class _EdgeSpool:
 
 
 def _inflections_with_pages(
-    candidates: Iterable[EtymEdge], pages: set[_TermKey]
+    candidates: Iterable[EtymEdge], pages: set[TermKey]
 ) -> Iterator[EtymEdge]:
     """Yield each inflection candidate whose lemma has a page.
 
@@ -130,74 +110,6 @@ def _inflections_with_pages(
     for candidate in candidates:
         if (lemma := _lemma_page(candidate.src, pages)) is not None:
             yield replace(candidate, src=lemma)
-
-
-def _redirect_end(
-    term: Term, pages: set[_TermKey], redirects: dict[_TermKey, str]
-) -> Term:
-    """Follow soft redirects from a term to the page they end on.
-
-    A simplified spelling can point at a traditional variant that
-    redirects again (zh 月蚀 to 月蝕 to 月食).
-
-    Args:
-        term: A term whose page may be a soft redirect.
-        pages: Every entry's own term key in the stream,
-            length-folded.
-        redirects: The one page each zh soft-redirect page names.
-
-    Returns:
-        The term moved onto the last page in the chain that exists;
-        the term itself when the chain loops.
-    """
-    visited = {term.headword}
-    headword = term.headword
-    while target := redirects.get((term.lang_code, headword)):
-        if target in visited:
-            return term
-        if _length_folded((term.lang_code, target)) not in pages:
-            break
-        visited.add(target)
-        headword = target
-    return replace(term, headword=headword)
-
-
-def _listed_compounds(
-    candidates: Iterable[EtymEdge],
-    pages: set[_TermKey],
-    redirects: dict[_TermKey, str],
-    cited: set[tuple[_TermKey, _TermKey]],
-) -> Iterator[EtymEdge]:
-    """Yield each Compounds list edge to a word with an entry, once.
-
-    A simplified spelling's page is a soft redirect to its traditional
-    one, so a list's Hant/Hans pair folds into one edge to the
-    traditional word.
-
-    Args:
-        candidates: Contains edges in stream order.
-        pages: Every entry's own term key in the stream,
-            length-folded.
-        redirects: The one page each zh soft-redirect page names.
-        cited: The (src, dst) keys of every zh edge another relation
-            states.
-
-    Yields:
-        Each candidate whose word has an entry, its dst moved onto the
-        page its redirects end on, unless another edge already links
-        the character to the word or the same section already lists it.
-    """
-    linked: set[tuple[_TermKey, int, _TermKey]] = set()
-    for candidate in candidates:
-        dst = candidate.dst
-        if _length_folded(dst.key) not in pages:
-            continue
-        dst = _redirect_end(dst, pages, redirects)
-        link = (candidate.src.key, candidate.src.section, dst.key)
-        if (candidate.src.key, dst.key) in cited or link in linked:
-            continue
-        linked.add(link)
-        yield replace(candidate, dst=dst)
 
 
 def normalize(
@@ -255,16 +167,16 @@ def normalize(
         (unless it is a soft-redirect naming no one target, which could
         only load as a redlink), and each numbered section's claims.
     """
-    pages: set[_TermKey] = set()
-    redirects: dict[_TermKey, str] = {}
-    cited: set[tuple[_TermKey, _TermKey]] = set()
+    pages: set[TermKey] = set()
+    redirects: dict[TermKey, str] = {}
+    cited: set[tuple[TermKey, TermKey]] = set()
     spools = {rel_type: _EdgeSpool() for rel_type in _DEFERRED_REL_TYPES}
     unmapped: Counter[str] = Counter()
     self_loops: Counter[str] = Counter()
 
     for entry in entries:
         own_term = term_of_entry(entry)
-        pages.add(_length_folded(own_term.key))
+        pages.add(length_folded(own_term.key))
         is_listing_language = own_term.lang_code == COMPOUNDS_LIST_LANGUAGE
         if own_term.redirect_headword and is_listing_language:
             redirects[own_term.key] = own_term.redirect_headword
@@ -299,7 +211,7 @@ def normalize(
     yield from _inflections_with_pages(
         spools[RelType.INFLECTION].replay(), pages
     )
-    yield from _listed_compounds(
+    yield from listed_compounds(
         spools[RelType.CONTAINS].replay(), pages, redirects, cited
     )
     _log_unmapped(unmapped)

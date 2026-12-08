@@ -1,6 +1,7 @@
 """Clean up the term strings templates carry and build `Term`s from them."""
 
 import re
+import unicodedata
 from typing import TYPE_CHECKING
 
 from etymyriad.languages import (
@@ -304,3 +305,26 @@ def referenced_term_key(raw_lang_code: str, raw_term: str) -> tuple[str, str]:
         The (language code, headword) pair that identifies the node.
     """
     return referenced_term(raw_lang_code, raw_term).key
+
+
+type TermKey = tuple[str, str]
+
+# Macron and breve, the marks the loader's stub alias also strips.
+_LENGTH_MARKS = str.maketrans("", "", "\u0304\u0306")
+
+
+def length_folded(key: TermKey) -> TermKey:
+    """Drop vowel-length marks from a key's headword.
+
+    A form_of target often spells its lemma with macrons or breves the
+    lemma's page title omits (la "signō" for "signo").
+
+    Args:
+        key: A term key.
+
+    Returns:
+        The key with its headword decomposed and its length marks gone.
+    """
+    lang_code, headword = key
+    decomposed = unicodedata.normalize("NFD", headword)
+    return lang_code, decomposed.translate(_LENGTH_MARKS)

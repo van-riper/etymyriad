@@ -4,6 +4,7 @@ import re
 from typing import TYPE_CHECKING
 
 from etymyriad.model import EtymEdge, RelType
+from etymyriad.normalize.scripts.cjk import is_hanja_sense
 from etymyriad.normalize.terms import has_term, referenced_term
 
 if TYPE_CHECKING:
@@ -15,8 +16,6 @@ if TYPE_CHECKING:
         WiktextractSense,
     )
 
-# The sense tag Wiktextract gives a "hanja form of" sense.
-HANJA_TAG = "hanja"
 
 _GENDER_LABEL = r"(?:m|f|n|c|pf|impf|pl|du|anim|inan|pers|npers)"
 # A g= label as rendered after the lemma: "m", "m inan", "impf or pf",
@@ -52,7 +51,7 @@ def _is_inflection_sense(sense: WiktextractSense) -> bool:
     Returns:
         True only for a form-of sense not tagged hanja.
     """
-    return sense.is_form_of and HANJA_TAG not in sense.tags
+    return sense.is_form_of and not is_hanja_sense(sense)
 
 
 def is_entirely_form_of(senses: list[WiktextractSense]) -> bool:

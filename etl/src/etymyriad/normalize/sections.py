@@ -3,6 +3,7 @@
 from typing import TYPE_CHECKING
 
 from etymyriad.model import SectionClaim, Term
+from etymyriad.normalize.scripts.cjk import hanja_readings
 from etymyriad.normalize.terms import referenced_term
 
 if TYPE_CHECKING:
@@ -41,29 +42,8 @@ def section_claims(entry: WiktextractEntry) -> Iterator[SectionClaim]:
         if derived.word:
             listed = referenced_term(entry.lang_code, derived.word)
             yield SectionClaim(page, listed=listed)
-    for reading in _hanja_readings(entry):
+    for reading in hanja_readings(entry):
         yield SectionClaim(page, reading=reading)
-
-
-def _hanja_readings(entry: WiktextractEntry) -> Iterator[str]:
-    """Yield each Hanja a Korean syllable section glosses.
-
-    A syllable's sense glosses one Hanja it is the reading of, as
-    "麻: hemp; sesame" or a bare "瑪", after the rendered reading table
-    Wiktextract puts first.
-
-    Yields:
-        Each single-character gloss prefix, in sense order.
-    """
-    if entry.lang_code != "ko" or entry.pos != "syllable":
-        return
-    for sense in entry.senses:
-        if not sense.glosses:
-            continue
-        hanja = sense.glosses[-1].split(":", 1)[0].strip()
-        # A gloss that is only the table header names no Hanja.
-        if len(hanja) == 1:
-            yield hanja
 
 
 def _declared_ids(entry: WiktextractEntry) -> Iterator[str]:
