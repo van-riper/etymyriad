@@ -1,10 +1,8 @@
-"""The ETL's database, filtered dump, and tuning values."""
+"""The ETL's database, remote services, and tuning values."""
 
 import os
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit, urlunsplit
-
-from etymyriad import datafiles
 
 # Matches web/src/lib/server/db.ts's dev fallback: the standard local
 # role/database this project's setup docs have devs create. Makes
@@ -88,28 +86,15 @@ def redact_secrets(dsn: str, text: str) -> str:
     return text.replace(password, "***")
 
 
-def _filtered_dump() -> str | None:
-    """Find the filtered dump in the data directory.
-
-    Returns:
-        Its path, or None when the file is absent.
-    """
-    path = datafiles.data_path()
-    return str(path) if path.is_file() else None
-
-
 @dataclass(frozen=True, slots=True)
 class Config:
-    """Runtime configuration: the database URL and the filtered dump.
+    """Runtime configuration read from the environment.
 
     Attributes:
         database_url: Postgres connection string (Neon or local dev).
-        dump_path: The filtered dump `filter` writes, or None when the
-            file is absent.
     """
 
     database_url: str = field(repr=False)
-    dump_path: str | None
 
     @classmethod
     def from_env(cls) -> Config:
@@ -120,6 +105,5 @@ class Config:
             when DATABASE_URL is unset.
         """
         return cls(
-            database_url=os.environ.get("DATABASE_URL", LOCAL_DATABASE_URL),
-            dump_path=_filtered_dump(),
+            database_url=os.environ.get("DATABASE_URL", LOCAL_DATABASE_URL)
         )

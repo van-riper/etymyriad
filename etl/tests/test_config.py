@@ -1,7 +1,5 @@
 """Tests for configuration and DSN handling."""
 
-from typing import TYPE_CHECKING
-
 import pytest
 
 from etymyriad.config import (
@@ -9,9 +7,6 @@ from etymyriad.config import (
     Config,
     redact_dsn,
 )
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 
 @pytest.mark.parametrize(
@@ -52,29 +47,9 @@ def test_from_env_defaults_database_url_to_local_postgres(
     assert Config.from_env().database_url == LOCAL_DATABASE_URL
 
 
-@pytest.mark.parametrize(
-    "has_dump",
-    [
-        pytest.param(True, id="filtered-dump"),
-        pytest.param(False, id="no-dump"),
-    ],
-)
-def test_from_env_finds_the_filtered_dump(
-    data_dir: Path, *, has_dump: bool
-) -> None:
-    """Config finds the filtered dump, and leaves the path unset without it."""
-    dump = data_dir / "etymyriad-data.jsonl"
-    if has_dump:
-        data_dir.mkdir()
-        dump.touch()
-    assert Config.from_env().dump_path == (str(dump) if has_dump else None)
-
-
 def test_repr_omits_database_url() -> None:
     """repr(Config) never echoes the raw DSN."""
     config = Config(
-        database_url="postgresql://etymyriad:s3cret@db.neon.tech/main",
-        dump_path="data/dump.jsonl",
+        database_url="postgresql://etymyriad:s3cret@db.neon.tech/main"
     )
     assert "s3cret" not in repr(config)
-    assert "dump.jsonl" in repr(config)

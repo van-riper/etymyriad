@@ -94,7 +94,7 @@ def _print_rel_type_breakdown(counts: Counter[RelType]) -> None:
         print(f"  {rel_type}: {_fmt(count)}")
 
 
-def _default_edges(command: str, config: Config) -> str | None:
+def _default_edges(command: str) -> str | None:
     """Pick the edge file a command uses when --edges is omitted.
 
     `normalize` and `all` use the default edge file whether or not it
@@ -113,9 +113,10 @@ def _default_edges(command: str, config: Config) -> str | None:
         edges, datafiles.raw_dump_path(raw_date)
     ):
         return None
-    if config.dump_path is None:
+    dump = datafiles.data_path()
+    if not dump.is_file():
         return str(edges) if edges.is_file() else None
-    if datafiles.is_current(edges, Path(config.dump_path)):
+    if datafiles.is_current(edges, dump):
         return str(edges)
     return None
 
@@ -260,14 +261,14 @@ def _run(args: argparse.Namespace) -> int:
         A process exit code (0 on success).
     """
     config = Config.from_env()
-    usage_error = _resolve_usage(args, config)
+    usage_error = _resolve_usage(args)
     if usage_error is not None:
         print(usage_error, file=sys.stderr)
         return 2
 
     try:
         if args.command == "crosscheck":
-            return _crosscheck(args, config)
+            return _crosscheck(args)
         if args.command == "fetch-dump":
             return _fetch_dump()
         return _dispatch(args, config)
@@ -276,7 +277,7 @@ def _run(args: argparse.Namespace) -> int:
         return 1
 
 
-def _resolve_usage(args: argparse.Namespace, config: Config) -> str | None:
+def _resolve_usage(args: argparse.Namespace) -> str | None:
     """Check a command has what it reads, filling in a default --edges.
 
     Returns:
@@ -286,15 +287,15 @@ def _resolve_usage(args: argparse.Namespace, config: Config) -> str | None:
     if args.command == "filter":
         return _missing_fields_error(args.input)
     needs_dump = {"parse", "normalize", "crosscheck"}
-    if args.command in needs_dump and config.dump_path is None:
+    if args.command in needs_dump and not datafiles.data_path().is_file():
         return "no filtered dump in data/: run `etymyriad filter`"
     if args.command in needs_dump - {"parse"}:
-        fields_error = _missing_fields_error(_require_dump_path(config))
+        fields_error = _missing_fields_error(str(datafiles.data_path()))
         if fields_error is not None:
             return fields_error
     reads_edges = {"normalize", "load", "all", "crosscheck"}
     if args.command in reads_edges and args.edges is None:
-        args.edges = _default_edges(args.command, config)
+        args.edges = _default_edges(args.command)
         if args.edges is None:
             return (
                 "no edge file in data/: run `etymyriad normalize`, "
@@ -444,13 +445,6 @@ def _ensure_filtered_dump(dump_date: str) -> Path:
     return dump
 
 
-def _require_dump_path(config: Config) -> str:
-    if config.dump_path is None:
-        msg = "no dump to read"
-        raise ValueError(msg)
-    return config.dump_path
-
-
 def _fetch_dump() -> int:
     """Run `fetch-dump`: print the path of the current raw dump.
 
@@ -461,9 +455,7 @@ def _fetch_dump() -> int:
     return 0
 
 
-def _sample_headwords(
-    args: argparse.Namespace, config: Config
-) -> Iterable[tuple[str, str]]:
+def _sample_headwords(args: argparse.Namespace) -> Iterable[tuple[str, str]]:
     """Choose the (headword, language code) pairs `crosscheck` fetches.
 
     Prints each `--lang` language that has no trees, so it is not
@@ -473,7 +465,7 @@ def _sample_headwords(
         The first `--limit` tree headwords, or that many per language
         with `--lang`.
     """
-    headwords = tree_headwords(stream_entries(_require_dump_path(config)))
+    headwords = tree_headwords(stream_entries(datafiles.data_path()))
     if not args.lang:
         return islice(headwords, args.limit)
     sample = headwords_by_language(headwords, args.lang, args.limit)
@@ -510,10 +502,10 @@ def _miss_marker(
     return ""
 
 
-def _crosscheck(args: argparse.Namespace, config: Config) -> int:
+def _crosscheck(args: argparse.Namespace) -> int:
     dump_date = _local_dump_date()
     index = graph_index(read_edges(args.edges))
-    headwords = _sample_headwords(args, config)
+    headwords = _sample_headwords(args)
     checked = edge_count = missing_count = 0
     with httpx.Client(timeout=HTTP_TIMEOUT_SECONDS) as client:
         for position, (headword, lang_code) in enumerate(headwords):
@@ -579,7 +571,7 @@ def _run_all(args: argparse.Namespace, config: Config) -> int:
 
 def _dispatch(args: argparse.Namespace, config: Config) -> int:
     if args.command == "parse":
-        count = sum(1 for _ in stream_entries(_require_dump_path(config)))
+        count = sum(1 for _ in stream_entries(datafiles.data_path()))
         print(f"parsed {_fmt(count)} entries")
         return 0
 
@@ -603,7 +595,7 @@ def _dispatch(args: argparse.Namespace, config: Config) -> int:
 
     if args.command == "normalize":
         counts: Counter[RelType] = Counter()
-        edges = normalize(stream_entries(_require_dump_path(config)))
+        edges = normalize(stream_entries(datafiles.data_path()))
         written = write_edges(args.edges, _tally_rel_types(edges, counts))
         print(f"normalized {_fmt(written)} edges -> {args.edges}")
         _print_rel_type_breakdown(counts)
