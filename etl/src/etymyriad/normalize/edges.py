@@ -6,14 +6,14 @@ from functools import partial
 from typing import TYPE_CHECKING
 
 from etymyriad.model import EtymEdge, RelType, Term
-from etymyriad.normalize._inline import inline_relations
-from etymyriad.normalize._korean_works import KOREAN_WORK_LANGUAGES
-from etymyriad.normalize._nodes import (
+from etymyriad.normalize.inline import inline_relations
+from etymyriad.normalize.korean_works import KOREAN_WORK_LANGUAGES
+from etymyriad.normalize.nodes import (
     _referenced_term,
     _referenced_terms,
     term_of_entry,
 )
-from etymyriad.normalize._terms import (
+from etymyriad.normalize.terms import (
     _AFFIX_HYPHEN_SIDE,
     _affix_base_piece,
     _affix_dash_convention,
@@ -31,7 +31,7 @@ from etymyriad.normalize._terms import (
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Mapping
 
-    from etymyriad.normalize._wiktextract import (
+    from etymyriad.normalize.wiktextract import (
         WiktextractEntry,
         _WiktextractSense,
         _WiktextractTemplate,

@@ -7,8 +7,8 @@ from tests.normalize.entries import entry
 
 from etymyriad.model import Sense, Term
 from etymyriad.normalize import term_of_entry
-from etymyriad.normalize._nodes import _referenced_term
-from etymyriad.normalize._wiktextract import _section_of
+from etymyriad.normalize.nodes import _referenced_term
+from etymyriad.normalize.wiktextract import _section_of
 
 if TYPE_CHECKING:
     from etymyriad.normalize import WiktextractEntry

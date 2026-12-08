@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 
 from etymyriad.languages import split_variety
 from etymyriad.model import Sense, Term
-from etymyriad.normalize._terms import (
+from etymyriad.normalize.terms import (
     _add_affix_dash,
     _has_term,
     _strip_inline_annotation,
@@ -13,7 +13,7 @@ from etymyriad.normalize._terms import (
 )
 
 if TYPE_CHECKING:
-    from etymyriad.normalize._wiktextract import WiktextractEntry
+    from etymyriad.normalize.wiktextract import WiktextractEntry
 
 
 _SOFT_REDIRECT_POS = "soft-redirect"

@@ -3,12 +3,12 @@
 from typing import TYPE_CHECKING
 
 from etymyriad.model import SectionClaim, Term
-from etymyriad.normalize._nodes import _referenced_term
+from etymyriad.normalize.nodes import _referenced_term
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator
 
-    from etymyriad.normalize._wiktextract import (
+    from etymyriad.normalize.wiktextract import (
         WiktextractEntry,
         _WiktextractLinkedTerm,
     )

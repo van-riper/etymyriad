@@ -2,7 +2,7 @@
 
 import pytest
 
-from etymyriad.normalize._inline import InlineRelation, inline_relations
+from etymyriad.normalize.inline import InlineRelation, inline_relations
 
 
 def test_term_without_a_chain_has_no_relations() -> None:

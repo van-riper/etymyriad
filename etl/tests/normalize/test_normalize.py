@@ -8,7 +8,7 @@ from tests.normalize.entries import entry, template
 
 from etymyriad.model import EtymEdge, RelType, SectionClaim, Term
 from etymyriad.normalize import normalize
-from etymyriad.normalize._edges import _IGNORED_TEMPLATES, _MAPPED_TEMPLATES
+from etymyriad.normalize.edges import _IGNORED_TEMPLATES, _MAPPED_TEMPLATES
 
 if TYPE_CHECKING:
     from etymyriad.model import GraphItem

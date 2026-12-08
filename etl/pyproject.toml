@@ -54,7 +54,7 @@ extend = "ruff.pythonicator.toml"
 
 [tool.ruff.lint.per-file-ignores]
 "src/etymyriad/__main__.py" = ["T20"]  # The CLI module needs print statements.
-"src/etymyriad/normalize/_normalize.py" = [
+"src/etymyriad/normalize/pipeline.py" = [
   # pickle spools our own objects to a private tempfile within one
   # process, never untrusted input.
   "suspicious-pickle-import",

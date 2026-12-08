@@ -11,19 +11,19 @@ from typing import TYPE_CHECKING
 from etymyriad.config import UNMAPPED_LOG_LIMIT
 from etymyriad.languages import resolve_language
 from etymyriad.model import RelType
-from etymyriad.normalize._edges import (
+from etymyriad.normalize.edges import (
     _COMPOUNDS_LIST_LANGUAGE,
     _edges_from_entry,
     _unmapped_relation_names,
 )
-from etymyriad.normalize._nodes import term_of_entry
-from etymyriad.normalize._sections import section_claims
+from etymyriad.normalize.nodes import term_of_entry
+from etymyriad.normalize.sections import section_claims
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator
 
     from etymyriad.model import EtymEdge, GraphItem, Term
-    from etymyriad.normalize._wiktextract import WiktextractEntry
+    from etymyriad.normalize.wiktextract import WiktextractEntry
 
 _log = logging.getLogger(__name__)
 

@@ -9,7 +9,7 @@ language.
 
 from typing import NamedTuple
 
-from etymyriad.normalize._terms import _has_term, _split_lang_prefix
+from etymyriad.normalize.terms import _has_term, _split_lang_prefix
 
 # Excludes "id", "tr" and "ts": they are also language codes.
 _CHAIN_MODIFIERS = frozenset({"alt", "lit", "pos", "q", "ref", "t", "unc"})

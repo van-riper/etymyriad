@@ -7,7 +7,7 @@ import pytest
 from tests.normalize.entries import entry, template
 
 from etymyriad.model import RelType, Term
-from etymyriad.normalize._edges import _edges_from_entry
+from etymyriad.normalize.edges import _edges_from_entry
 
 if TYPE_CHECKING:
     from etymyriad.model import EtymEdge
