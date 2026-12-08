@@ -3,10 +3,8 @@
 import argparse
 import logging
 import sys
-import time
 from collections import Counter
 from datetime import datetime
-from itertools import islice
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -14,7 +12,6 @@ import httpx
 
 from etymyriad import datafiles
 from etymyriad.config import (
-    CROSSCHECK_FETCH_DELAY_SECONDS,
     DEFAULT_CROSSCHECK_LIMIT,
     HTTP_TIMEOUT_SECONDS,
     USER_AGENT,
@@ -23,12 +20,9 @@ from etymyriad.config import (
     redact_secrets,
 )
 from etymyriad.crosscheck import (
-    edited_after_dump,
-    fetch_tree,
+    check_trees,
     graph_index,
-    headwords_by_language,
-    missing_edges,
-    tree_edges,
+    sample_headwords,
     tree_headwords,
 )
 from etymyriad.dump import (
@@ -46,7 +40,6 @@ from etymyriad.normalize import field_paths, normalize
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator
 
-    from etymyriad.crosscheck import TreeEdge
     from etymyriad.model import GraphItem, RelType
 
 
@@ -303,80 +296,30 @@ def _fetch_dump() -> int:
     return 0
 
 
-def _sample_headwords(args: argparse.Namespace) -> Iterable[tuple[str, str]]:
-    """Choose the (headword, language code) pairs `crosscheck` fetches.
-
-    Prints each `--lang` language that has no trees, so it is not
-    mistaken for one whose trees all matched.
-
-    Returns:
-        The first `--limit` tree headwords, or that many per language
-        with `--lang`.
-    """
-    headwords = tree_headwords(stream_entries(datafiles.data_path()))
-    if not args.lang:
-        return islice(headwords, args.limit)
-    sample = headwords_by_language(headwords, args.lang, args.limit)
-    for lang_code, words in sample.items():
-        if not words:
-            print(f"{lang_code}: no trees in the dump")
-    return [(word, code) for code, words in sample.items() for word in words]
-
-
-def _miss_marker(
-    client: httpx.Client,
-    edge: TreeEdge,
-    focus: tuple[str, str],
-    dump_date: str,
-) -> str:
-    """Flag a miss the dump may never have had.
-
-    The focus page renders at its pinned revision, but its ancestors
-    render as they are today.
-
-    Args:
-        client: The HTTP client to use.
-        edge: A tree edge the graph lacks.
-        focus: The (language code, headword) whose tree was fetched.
-        dump_date: The dump's date, as YYYY-MM-DD.
-
-    Returns:
-        A suffix for the miss's report line, empty if none applies.
-    """
-    if (edge.dst_lang, edge.dst_term) == focus:
-        return ""
-    if edited_after_dump(client, edge.dst_lang, edge.dst_term, dump_date):
-        return " [page edited after dump]"
-    return ""
-
-
 def _crosscheck(args: argparse.Namespace) -> int:
     dump_date = _cited_dump_date()
     index = graph_index(read_edges(args.edges))
-    headwords = _sample_headwords(args)
+    headwords, empty_lang_codes = sample_headwords(
+        tree_headwords(stream_entries(datafiles.data_path())),
+        args.lang or [],
+        args.limit,
+    )
+    for lang_code in empty_lang_codes:
+        print(f"{lang_code}: no trees in the dump")
     checked = edge_count = missing_count = 0
     with httpx.Client(timeout=HTTP_TIMEOUT_SECONDS) as client:
-        for position, (headword, lang_code) in enumerate(headwords):
-            if position:
-                time.sleep(CROSSCHECK_FETCH_DELAY_SECONDS)
-            tree = fetch_tree(client, headword, lang_code, dump_date)
-            if tree is None:
-                continue
-            edges = tree_edges(tree)
-            missing = missing_edges(edges, index)
-            for edge in missing:
-                marker = _miss_marker(
-                    client, edge, (lang_code, headword), dump_date
-                )
+        for check in check_trees(client, headwords, index, dump_date):
+            for edge, edited in check.misses:
+                marker = " [page edited after dump]" if edited else ""
                 print(
-                    f"{headword} ({lang_code}): "
+                    f"{check.headword} ({check.lang_code}): "
                     f"{edge.src_lang}:{edge.src_term} -> "
                     f"{edge.dst_lang}:{edge.dst_term} ({edge.keyword})"
                     f"{marker}"
                 )
             checked += 1
-            edge_count += len(edges)
-            missing_count += len(missing)
+            edge_count += check.edge_count
+            missing_count += len(check.misses)
     print(
         f"checked {_fmt(checked)} trees: {_fmt(edge_count)} edges, "
         f"{_fmt(missing_count)} missing"

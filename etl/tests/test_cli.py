@@ -4,7 +4,6 @@ import gzip
 import json
 import logging
 import os
-from itertools import starmap
 from typing import TYPE_CHECKING, NamedTuple
 
 import psycopg
@@ -450,28 +449,10 @@ _WINE_TREE = {
 }
 
 
-@pytest.mark.parametrize(
-    ("tree", "expected_lines"),
-    [
-        pytest.param(
-            _WINE_TREE,
-            [
-                "wine (en): ang:wīn -> enm:wyn (inherited)",
-                "checked 1 trees: 2 edges, 1 missing",
-            ],
-            id="en-wine",
-        ),
-        pytest.param(
-            None, ["checked 0 trees: 0 edges, 0 missing"], id="no-tree"
-        ),
-    ],
-)
 def test_crosscheck_reports_tree_edges_the_graph_lacks(
     data_dir: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
-    tree: object,
-    expected_lines: list[str],
 ) -> None:
     """Trees fetched as of the local dump list the edges the graph lacks."""
     _filtered_dump(
@@ -501,90 +482,13 @@ def test_crosscheck_reports_tree_edges_the_graph_lacks(
         _client: object, _headword: str, _lang: str, dump_date: str
     ) -> object:
         dates.append(dump_date)
-        return tree
+        return _WINE_TREE
 
-    monkeypatch.setattr("etymyriad.__main__.fetch_tree", _fake_fetch)
+    monkeypatch.setattr("etymyriad.crosscheck.check.fetch_tree", _fake_fetch)
     monkeypatch.setattr(
-        "etymyriad.__main__.edited_after_dump", lambda *_args: False
+        "etymyriad.crosscheck.check.edited_after_dump", lambda *_args: False
     )
     monkeypatch.setattr("etymyriad.dump.served_dump_date", _no_dump_date)
-    _set_env(monkeypatch)
-
-    exit_code = main(["crosscheck", "--edges", str(edges), "--limit", "5"])
-
-    assert exit_code == 0
-    assert capsys.readouterr().out.splitlines() == expected_lines
-    assert dates == ["2026-09-02"]
-
-
-def test_crosscheck_marks_misses_on_pages_edited_after_the_dump(
-    data_dir: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    """Only ancestor pages render as of today, so only they get marked."""
-    _filtered_dump(data_dir, field_paths(), _tree_entry("wine", "en") + "\n")
-    edges = tmp_path / "edges.jsonl"
-    write_edges(edges, [])
-    checked_pages: list[tuple[str, str]] = []
-
-    def _fake_edited(
-        _client: object, lang_code: str, term: str, _dump_date: str
-    ) -> bool:
-        checked_pages.append((lang_code, term))
-        return True
-
-    monkeypatch.setattr(
-        "etymyriad.__main__.fetch_tree", lambda *_args: _WINE_TREE
-    )
-    monkeypatch.setattr("etymyriad.__main__.edited_after_dump", _fake_edited)
-    _set_env(monkeypatch)
-
-    main(["crosscheck", "--edges", str(edges)])
-
-    out = capsys.readouterr().out
-    assert checked_pages == [("enm", "wyn")]
-    assert "wine (en): enm:wyn -> en:wine (inherited)\n" in out
-    assert (
-        "wine (en): ang:wīn -> enm:wyn (inherited) [page edited after dump]\n"
-    ) in out
-
-
-def test_crosscheck_samples_each_chosen_language(
-    data_dir: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    """--lang takes --limit trees per language and names empty ones."""
-    _filtered_dump(
-        data_dir,
-        field_paths(),
-        "\n".join(
-            starmap(
-                _tree_entry,
-                [
-                    ("cat", "en"),
-                    ("kitab", "ar"),
-                    ("qalam", "ar"),
-                    ("neko", "ja"),
-                ],
-            )
-        )
-        + "\n",
-    )
-    edges = tmp_path / "edges.jsonl"
-    write_edges(edges, [])
-    fetched: list[tuple[str, str]] = []
-
-    def _fake_fetch(
-        _client: object, headword: str, lang_code: str, _dump_date: str
-    ) -> None:
-        fetched.append((headword, lang_code))
-
-    monkeypatch.setattr("etymyriad.__main__.fetch_tree", _fake_fetch)
-    monkeypatch.setattr("etymyriad.__main__.time.sleep", lambda _s: None)
     _set_env(monkeypatch)
 
     exit_code = main([
@@ -592,18 +496,20 @@ def test_crosscheck_samples_each_chosen_language(
         "--edges",
         str(edges),
         "--lang",
-        "ar",
+        "en",
         "--lang",
         "zh",
-        "--lang",
-        "ja",
         "--limit",
-        "1",
+        "5",
     ])
 
     assert exit_code == 0
-    assert fetched == [("kitab", "ar"), ("neko", "ja")]
-    assert "zh: no trees in the dump" in capsys.readouterr().out
+    assert capsys.readouterr().out.splitlines() == [
+        "zh: no trees in the dump",
+        "wine (en): ang:wīn -> enm:wyn (inherited)",
+        "checked 1 trees: 2 edges, 1 missing",
+    ]
+    assert dates == ["2026-09-02"]
 
 
 def _age(path: Path, seconds: int) -> Path:

@@ -3,7 +3,11 @@
 import msgspec
 import pytest
 
-from etymyriad.crosscheck import headwords_by_language, tree_headwords
+from etymyriad.crosscheck import (
+    headwords_by_language,
+    sample_headwords,
+    tree_headwords,
+)
 from etymyriad.normalize import WiktextractEntry
 
 
@@ -104,3 +108,30 @@ def test_sample_stops_reading_once_every_quota_is_full() -> None:
     headwords = iter([("cat", "en"), ("dog", "en"), ("fox", "en")])
     headwords_by_language(headwords, ["en"], 1)
     assert next(headwords) == ("dog", "en")
+
+
+@pytest.mark.parametrize(
+    ("lang_codes", "expected_sample", "expected_empty"),
+    [
+        pytest.param(
+            [], [("cat", "en"), ("kitab", "ar")], [], id="any-language"
+        ),
+        pytest.param(
+            ["ar", "zh", "en"],
+            [("kitab", "ar"), ("qalam", "ar"), ("cat", "en")],
+            ["zh"],
+            id="chosen-languages",
+        ),
+    ],
+)
+def test_sample_headwords_takes_the_limit_overall_or_per_language(
+    lang_codes: list[str],
+    expected_sample: list[tuple[str, str]],
+    expected_empty: list[str],
+) -> None:
+    """Without languages the limit is overall, else it is per language."""
+    headwords = [("cat", "en"), ("kitab", "ar"), ("qalam", "ar")]
+    assert sample_headwords(headwords, lang_codes, 2) == (
+        expected_sample,
+        expected_empty,
+    )
