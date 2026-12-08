@@ -5,6 +5,51 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.3] - 2026-12-08
+
+### Added
+
+- Add etl/CLAUDE.md for ETL rules
+
+### Changed
+
+- Drop the underscore file prefix
+- Drop the underscore file prefix
+- Drop the underscore file prefix
+- Drop the underscore file prefix
+- Make the mark fold public
+- Unmark names its files share
+- Make MAX_SECTION public
+- Unmark names its files share
+- Build the swap SQL at call time
+- Keep only the database URL
+- Merge kaikki and parse into dump.py
+- Own the filter and fetch steps
+- Own the edge and sidecar checks
+- Own the tree check loop
+- Keep __main__ to parsing and printing
+- Merge nodes.py into terms.py
+- Split the affix rules out
+- One template catalog
+- Move sense edges to forms.py
+- Gather language rules in scripts
+- Drop a redundant ja-compound guard
+- Put helpers above their callers
+- Mark the ETL plan's phase 3 done
+- Name the ETL's renamed files
+- Record the ETL refactor's outcome
+- Bump to v0.6.3
+
+### Fixed
+
+- Follow a Hanja link through the load
+- Keep Compounds edges off Hanja joins
+- Table the lang_and_term cases
+- Run the merge tests through load_edges
+- Check private names and file names
+- Check the package boundaries
+- Keep language literals in scripts
+
 ## [0.6.2] - 2026-12-08
 
 ### Added
@@ -1264,6 +1309,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Remove .claude/ tooling scaffold
 
+[0.6.3]: https://github.com/van-riper/etymyriad/compare/v0.6.2..v0.6.3
 [0.6.2]: https://github.com/van-riper/etymyriad/compare/v0.6.1..v0.6.2
 [0.6.1]: https://github.com/van-riper/etymyriad/compare/v0.6.0..v0.6.1
 [0.6.0]: https://github.com/van-riper/etymyriad/compare/v0.5.8..v0.6.0
