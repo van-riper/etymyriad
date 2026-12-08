@@ -146,18 +146,6 @@ def _struct_in(annotation: object) -> type[msgspec.Struct] | None:
     return next(filter(None, map(_struct_in, get_args(annotation))), None)
 
 
-def field_paths() -> frozenset[str]:
-    """Every dotted field path `WiktextractEntry` decodes.
-
-    A path stops where a Struct repeats on it, so a recursive
-    `descendants` list ends at "descendants.descendants".
-
-    Returns:
-        Paths such as "senses.form_of.word".
-    """
-    return frozenset(_paths_under(WiktextractEntry, "", frozenset()))
-
-
 def _paths_under(
     struct: type[msgspec.Struct],
     prefix: str,
@@ -171,3 +159,15 @@ def _paths_under(
         child = _struct_in(field.type)
         if child is not None and child not in lineage:
             yield from _paths_under(child, f"{path}.", lineage)
+
+
+def field_paths() -> frozenset[str]:
+    """Every dotted field path `WiktextractEntry` decodes.
+
+    A path stops where a Struct repeats on it, so a recursive
+    `descendants` list ends at "descendants.descendants".
+
+    Returns:
+        Paths such as "senses.form_of.word".
+    """
+    return frozenset(_paths_under(WiktextractEntry, "", frozenset()))

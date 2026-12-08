@@ -15,37 +15,6 @@ if TYPE_CHECKING:
     )
 
 
-def section_claims(entry: WiktextractEntry) -> Iterator[SectionClaim]:
-    """Yield the ids and listed terms an entry's numbered section states.
-
-    An unnumbered entry is its page's only etymology, so nothing needs
-    to tell its sections apart and it yields nothing.
-
-    Args:
-        entry: A decoded Wiktextract entry.
-
-    Yields:
-        One claim per declared id, per term the section lists under
-        Descendants (at any depth) or Derived terms, and per Hanja a
-        Korean syllable section glosses.
-    """
-    if entry.section == 0:
-        return
-    lang_code, headword = referenced_term(entry.lang_code, entry.word).key
-    page = Term(lang_code, headword, section=entry.section)
-
-    for wiktionary_id in _declared_ids(entry):
-        yield SectionClaim(page, wiktionary_id=wiktionary_id)
-    for listed in _descendants(entry.descendants):
-        yield SectionClaim(page, listed=listed)
-    for derived in entry.derived:
-        if derived.word:
-            listed = referenced_term(entry.lang_code, derived.word)
-            yield SectionClaim(page, listed=listed)
-    for reading in hanja_readings(entry):
-        yield SectionClaim(page, reading=reading)
-
-
 def _declared_ids(entry: WiktextractEntry) -> Iterator[str]:
     """Yield each id the section's templates and senses declare.
 
@@ -80,3 +49,34 @@ def _descendants(items: Iterable[WiktextractLinkedTerm]) -> Iterator[Term]:
         if item.lang_code and item.word:
             yield referenced_term(item.lang_code, item.word)
         yield from _descendants(item.descendants)
+
+
+def section_claims(entry: WiktextractEntry) -> Iterator[SectionClaim]:
+    """Yield the ids and listed terms an entry's numbered section states.
+
+    An unnumbered entry is its page's only etymology, so nothing needs
+    to tell its sections apart and it yields nothing.
+
+    Args:
+        entry: A decoded Wiktextract entry.
+
+    Yields:
+        One claim per declared id, per term the section lists under
+        Descendants (at any depth) or Derived terms, and per Hanja a
+        Korean syllable section glosses.
+    """
+    if entry.section == 0:
+        return
+    lang_code, headword = referenced_term(entry.lang_code, entry.word).key
+    page = Term(lang_code, headword, section=entry.section)
+
+    for wiktionary_id in _declared_ids(entry):
+        yield SectionClaim(page, wiktionary_id=wiktionary_id)
+    for listed in _descendants(entry.descendants):
+        yield SectionClaim(page, listed=listed)
+    for derived in entry.derived:
+        if derived.word:
+            listed = referenced_term(entry.lang_code, derived.word)
+            yield SectionClaim(page, listed=listed)
+    for reading in hanja_readings(entry):
+        yield SectionClaim(page, reading=reading)

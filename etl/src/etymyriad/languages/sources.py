@@ -50,25 +50,6 @@ class WiktionaryExportError(RuntimeError):
     """Module:JSON data answered with a Lua error instead of JSON."""
 
 
-def fetch_json_data(
-    client: httpx.Client, function: str, keys: Sequence[str] = ()
-) -> dict[str, Any]:
-    """Expand one Module:JSON data export through the MediaWiki API.
-
-    Args:
-        client: HTTP client to send the request with.
-        function: Export name, e.g. "export_families".
-        keys: Record keys to export. The empty slot before them is the
-            module's language-type filter, which it documents as broken.
-
-    Returns:
-        The export's records, keyed by Wiktionary code.
-    """
-    arguments = ["", *keys] if keys else []
-    invoke = "|".join(["{{#invoke:JSON data", function, *arguments]) + "}}"
-    return json.loads(_expand_templates(client, invoke))
-
-
 def _expand_templates(client: httpx.Client, text: str) -> str:
     """Expand wikitext through the MediaWiki API.
 
@@ -92,6 +73,25 @@ def _expand_templates(client: httpx.Client, text: str) -> str:
     if "scribunto-error" in wikitext:
         raise WiktionaryExportError(wikitext)
     return wikitext
+
+
+def fetch_json_data(
+    client: httpx.Client, function: str, keys: Sequence[str] = ()
+) -> dict[str, Any]:
+    """Expand one Module:JSON data export through the MediaWiki API.
+
+    Args:
+        client: HTTP client to send the request with.
+        function: Export name, e.g. "export_families".
+        keys: Record keys to export. The empty slot before them is the
+            module's language-type filter, which it documents as broken.
+
+    Returns:
+        The export's records, keyed by Wiktionary code.
+    """
+    arguments = ["", *keys] if keys else []
+    invoke = "|".join(["{{#invoke:JSON data", function, *arguments]) + "}}"
+    return json.loads(_expand_templates(client, invoke))
 
 
 def _probe(ranges: Sequence[int]) -> tuple[str, list[str]]:

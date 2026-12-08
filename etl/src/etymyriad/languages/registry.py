@@ -21,52 +21,6 @@ SNAPSHOT_PATH = Path(__file__).with_name("registry.json")
 PROTO_LANG_SUFFIX = "-pro"
 
 
-class Registry:
-    """Every Wiktionary code, linked into languages and language sets."""
-
-    def __init__(self, snapshot: Snapshot) -> None:
-        """Link every record so each parent pointer is a real object.
-
-        Two records sharing one code, even across kinds or letter case,
-        raise ValueError, as does a family or variety that is its own
-        ancestor.
-        """
-        _reject_colliding_codes(snapshot)
-        self._sets = _link_sets(snapshot)
-        self._languages = _link_languages(snapshot, self._sets)
-        self._codes_by_casefold = {
-            code.casefold(): code for code in self._languages
-        }
-
-    def get_set(self, code: SetCode) -> LanguageSet | None:
-        """Return the set with exactly this code, if any."""
-        return self._sets.get(code)
-
-    def get(self, code: LanguageCode) -> Language | None:
-        """Return the language with exactly this code, if any."""
-        return self._languages.get(code)
-
-    def resolve(self, raw_code: str) -> Language | None:
-        """Resolve a raw dump or template code to its canonical language.
-
-        Returns:
-            The language, or None for a code the snapshot does not know.
-        """
-        code = (
-            DRIFT_ALIASES.get(raw_code)
-            or SHORTHAND_ALIASES.get(raw_code)
-            or raw_code
-        )
-        if (language := self._languages.get(code)) is not None:
-            return language
-        folded = self._codes_by_casefold.get(code.casefold())
-        # Case slips only in subtags ("en-us"); a base code in the wrong
-        # case ("NL" for "NL.") is junk, not Dutch.
-        if folded is None or folded.split("-")[0] != code.split("-")[0]:
-            return None
-        return self._languages[folded]
-
-
 def _reject_colliding_codes(snapshot: Snapshot) -> None:
     codes = Counter(
         code.casefold()
@@ -192,6 +146,52 @@ def _link_languages(
         varieties, lambda code: varieties[code]["parent"], make, linked
     )
     return linked
+
+
+class Registry:
+    """Every Wiktionary code, linked into languages and language sets."""
+
+    def __init__(self, snapshot: Snapshot) -> None:
+        """Link every record so each parent pointer is a real object.
+
+        Two records sharing one code, even across kinds or letter case,
+        raise ValueError, as does a family or variety that is its own
+        ancestor.
+        """
+        _reject_colliding_codes(snapshot)
+        self._sets = _link_sets(snapshot)
+        self._languages = _link_languages(snapshot, self._sets)
+        self._codes_by_casefold = {
+            code.casefold(): code for code in self._languages
+        }
+
+    def get_set(self, code: SetCode) -> LanguageSet | None:
+        """Return the set with exactly this code, if any."""
+        return self._sets.get(code)
+
+    def get(self, code: LanguageCode) -> Language | None:
+        """Return the language with exactly this code, if any."""
+        return self._languages.get(code)
+
+    def resolve(self, raw_code: str) -> Language | None:
+        """Resolve a raw dump or template code to its canonical language.
+
+        Returns:
+            The language, or None for a code the snapshot does not know.
+        """
+        code = (
+            DRIFT_ALIASES.get(raw_code)
+            or SHORTHAND_ALIASES.get(raw_code)
+            or raw_code
+        )
+        if (language := self._languages.get(code)) is not None:
+            return language
+        folded = self._codes_by_casefold.get(code.casefold())
+        # Case slips only in subtags ("en-us"); a base code in the wrong
+        # case ("NL" for "NL.") is junk, not Dutch.
+        if folded is None or folded.split("-")[0] != code.split("-")[0]:
+            return None
+        return self._languages[folded]
 
 
 @functools.cache

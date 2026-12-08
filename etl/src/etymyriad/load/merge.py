@@ -373,6 +373,49 @@ def _language_rows(
     return sorted(languages.values()), sorted(varieties.values())
 
 
+def _log_undeclared_ids(rows: list[tuple[str, str, str, int]]) -> None:
+    """Log edges citing an id no section of the ancestor page declares.
+
+    Wiktionary's own links miss on these too, so they are content
+    errors worth reporting upstream.
+
+    Args:
+        rows: (lang code, headword, id, edge count), most edges first.
+    """
+    if not rows:
+        return
+    top = rows[:UNMAPPED_LOG_LIMIT]
+    summary = ", ".join(
+        f"{lang_code}:{headword} id={wiktionary_id} ({edges:,})"
+        for lang_code, headword, wiktionary_id, edges in top
+    )
+    _log.info(
+        "template ids no section of the ancestor page declares (%s): %s",
+        f"{sum(row[3] for row in rows):,}",
+        summary,
+    )
+
+
+def _log_same_term_edges(rows: list[tuple[str, str, int]]) -> None:
+    """Log edges the merge dropped because both ends are one term.
+
+    Args:
+        rows: (lang code, headword, edge count), most edges first.
+    """
+    if not rows:
+        return
+    top = rows[:UNMAPPED_LOG_LIMIT]
+    summary = ", ".join(
+        f"{lang_code}:{headword} ({edges:,})"
+        for lang_code, headword, edges in top
+    )
+    _log.info(
+        "dropped same-term edges (%s): %s",
+        f"{sum(row[2] for row in rows):,}",
+        summary,
+    )
+
+
 def merge_staged_data(
     cursor: psycopg.Cursor, seen_codes: Iterable[str], dump_date: str
 ) -> MergeCounts:
@@ -424,46 +467,3 @@ def merge_staged_data(
     _log_same_term_edges(cursor.fetchall())
     cursor.execute(_DROP_STAGING_SQL)
     return MergeCounts(staged_edges=staged, unknown_language_edges=unknown)
-
-
-def _log_undeclared_ids(rows: list[tuple[str, str, str, int]]) -> None:
-    """Log edges citing an id no section of the ancestor page declares.
-
-    Wiktionary's own links miss on these too, so they are content
-    errors worth reporting upstream.
-
-    Args:
-        rows: (lang code, headword, id, edge count), most edges first.
-    """
-    if not rows:
-        return
-    top = rows[:UNMAPPED_LOG_LIMIT]
-    summary = ", ".join(
-        f"{lang_code}:{headword} id={wiktionary_id} ({edges:,})"
-        for lang_code, headword, wiktionary_id, edges in top
-    )
-    _log.info(
-        "template ids no section of the ancestor page declares (%s): %s",
-        f"{sum(row[3] for row in rows):,}",
-        summary,
-    )
-
-
-def _log_same_term_edges(rows: list[tuple[str, str, int]]) -> None:
-    """Log edges the merge dropped because both ends are one term.
-
-    Args:
-        rows: (lang code, headword, edge count), most edges first.
-    """
-    if not rows:
-        return
-    top = rows[:UNMAPPED_LOG_LIMIT]
-    summary = ", ".join(
-        f"{lang_code}:{headword} ({edges:,})"
-        for lang_code, headword, edges in top
-    )
-    _log.info(
-        "dropped same-term edges (%s): %s",
-        f"{sum(row[2] for row in rows):,}",
-        summary,
-    )

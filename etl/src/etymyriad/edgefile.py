@@ -60,6 +60,16 @@ def _item_from_json(line: bytes) -> GraphItem:
     return msgspec.convert(data, Term)
 
 
+def _log_progress(count: int, started_seconds: float) -> None:
+    """Log the running line count and its rate since `started_seconds`."""
+    items_per_second = count / (time.monotonic() - started_seconds)
+    _log.info(
+        "wrote %s edges (%s/sec)",
+        f"{count:,}",
+        f"{items_per_second:,.0f}",
+    )
+
+
 def write_edges(
     path: str | Path,
     edges: Iterable[GraphItem],
@@ -97,16 +107,6 @@ def write_edges(
     if count % log_every:
         _log_progress(count, started_seconds)
     return count
-
-
-def _log_progress(count: int, started_seconds: float) -> None:
-    """Log the running line count and its rate since `started_seconds`."""
-    items_per_second = count / (time.monotonic() - started_seconds)
-    _log.info(
-        "wrote %s edges (%s/sec)",
-        f"{count:,}",
-        f"{items_per_second:,.0f}",
-    )
 
 
 def read_edges(path: str | Path) -> Iterator[GraphItem]:

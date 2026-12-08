@@ -87,34 +87,6 @@ def _format_size(size_bytes: int) -> str:
     return f"{size:.2f} GiB"
 
 
-def download_raw_dump(client: httpx.Client, destination: Path) -> None:
-    """Download the raw enwiktionary dump kaikki.org serves now.
-
-    The file appears at `destination` only once it is complete. A read
-    timeout restarts the download, up to `DUMP_DOWNLOAD_ATTEMPTS` tries.
-
-    Args:
-        client: The HTTP client to use.
-        destination: Where to put the dump.
-
-    Raises:
-        httpx.ReadTimeout: If every attempt timed out.
-    """
-    for attempt in range(1, DUMP_DOWNLOAD_ATTEMPTS + 1):
-        try:
-            _download_once(client, destination)
-        except httpx.ReadTimeout:
-            if attempt == DUMP_DOWNLOAD_ATTEMPTS:
-                raise
-            _log.warning(
-                "download timed out (attempt %d of %d); retrying",
-                attempt,
-                DUMP_DOWNLOAD_ATTEMPTS,
-            )
-        else:
-            return
-
-
 def _download_once(client: httpx.Client, destination: Path) -> None:
     """Stream the raw dump to `destination`.
 
@@ -164,6 +136,47 @@ def _download_once(client: httpx.Client, destination: Path) -> None:
     )
 
 
+def download_raw_dump(client: httpx.Client, destination: Path) -> None:
+    """Download the raw enwiktionary dump kaikki.org serves now.
+
+    The file appears at `destination` only once it is complete. A read
+    timeout restarts the download, up to `DUMP_DOWNLOAD_ATTEMPTS` tries.
+
+    Args:
+        client: The HTTP client to use.
+        destination: Where to put the dump.
+
+    Raises:
+        httpx.ReadTimeout: If every attempt timed out.
+    """
+    for attempt in range(1, DUMP_DOWNLOAD_ATTEMPTS + 1):
+        try:
+            _download_once(client, destination)
+        except httpx.ReadTimeout:
+            if attempt == DUMP_DOWNLOAD_ATTEMPTS:
+                raise
+            _log.warning(
+                "download timed out (attempt %d of %d); retrying",
+                attempt,
+                DUMP_DOWNLOAD_ATTEMPTS,
+            )
+        else:
+            return
+
+
+def _is_redirect(line: str) -> bool:
+    """Whether a line is a Wiktextract page redirect rather than an entry.
+
+    A redirect looks like
+    {"title": ..., "redirect": ..., "pos": "hard-redirect"}.
+
+    Returns:
+        True when the line decodes to an object with a "redirect" key.
+    """
+    record = msgspec.json.decode(line)
+    return isinstance(record, dict) and "redirect" in record
+
+
 def stream_entries(dump_path: str | Path) -> Iterator[WiktextractEntry]:
     """Stream decoded entries from a Wiktextract JSONL dump.
 
@@ -207,19 +220,6 @@ def stream_entries(dump_path: str | Path) -> Iterator[WiktextractEntry]:
                 )
             except msgspec.DecodeError:
                 _log.warning("skipping malformed JSONL at line %d", line_number)
-
-
-def _is_redirect(line: str) -> bool:
-    """Whether a line is a Wiktextract page redirect rather than an entry.
-
-    A redirect looks like
-    {"title": ..., "redirect": ..., "pos": "hard-redirect"}.
-
-    Returns:
-        True when the line decodes to an object with a "redirect" key.
-    """
-    record = msgspec.json.decode(line)
-    return isinstance(record, dict) and "redirect" in record
 
 
 def _write_entries(path: Path, entries: Iterable[WiktextractEntry]) -> int:

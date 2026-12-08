@@ -54,6 +54,20 @@ _CLAIM_STAGE_COLUMNS = (
 )
 
 
+def _page_title(term: Term) -> str | None:
+    """Spell a reference's headword the way its page title would.
+
+    Returns:
+        The headword under its language's strip rule, or None when the
+        rule leaves it unchanged or the language is unknown.
+    """
+    language = resolve_language(term.lang_code)
+    if language is None:
+        return None
+    titled = language.strip_diacritics(term.headword)
+    return None if titled == term.headword else titled
+
+
 def _term_stage_row(term: Term) -> tuple[object, ...]:
     """Flatten a term occurrence plus its at-most-one sense.
 
@@ -86,20 +100,6 @@ def _term_stage_row(term: Term) -> tuple[object, ...]:
         None if sense else _page_title(term),
         term.redirect_headword,
     )
-
-
-def _page_title(term: Term) -> str | None:
-    """Spell a reference's headword the way its page title would.
-
-    Returns:
-        The headword under its language's strip rule, or None when the
-        rule leaves it unchanged or the language is unknown.
-    """
-    language = resolve_language(term.lang_code)
-    if language is None:
-        return None
-    titled = language.strip_diacritics(term.headword)
-    return None if titled == term.headword else titled
 
 
 def _edge_stage_row(edge: EtymEdge) -> tuple[object, ...]:

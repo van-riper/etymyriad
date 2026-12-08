@@ -34,6 +34,55 @@ _log = logging.getLogger(__name__)
 _SCHEMA_SQL_PATH = Path(__file__).resolve().parents[4] / "db" / "schema.sql"
 
 
+def _log_progress(count: int) -> None:
+    _log.info("staged %s items", f"{count:,}")
+
+
+def _build_and_swap(
+    database_url: str,
+    edges: Iterable[GraphItem],
+    *,
+    dump_date: str,
+    log_every: int,
+) -> int:
+    """Rebuild, stage, merge, finalize, gate, and swap `loading`.
+
+    Returns:
+        The number of edges in the swapped-in graph.
+
+    Raises:
+        ValueError: If `edges` yielded nothing.
+    """
+    schema_sql = _SCHEMA_SQL_PATH.read_text(encoding="utf-8")
+    with psycopg.connect(database_url, autocommit=True) as connection:
+        rebuild_schema(connection.cursor(), schema_sql)
+
+    count, seen_codes = stage_items(database_url, edges, log_every=log_every)
+    if count == 0:
+        msg = "refusing to swap an empty graph into public (0 items staged)"
+        raise ValueError(msg)
+    _log_progress(count)
+
+    with psycopg.connect(database_url, autocommit=True) as connection:
+        cursor = connection.cursor()
+        set_search_path_or_raise(cursor, LOADING_SCHEMA)
+        counts = merge_staged_data(cursor, seen_codes, dump_date)
+        check_unknown_languages_or_raise(counts)
+        build_indexes(cursor)
+        fill_pickable_terms(cursor)
+        vacuum_analyze(connection)
+        cursor.execute("SELECT count(*) FROM edge")
+        (edge_count,) = cursor.fetchone() or (0,)
+        with logged_step("swap schemas"):
+            swap_schemas(connection)
+    return edge_count
+
+
+def _drop_loading_schema(database_url: str) -> None:
+    with psycopg.connect(database_url, autocommit=True) as connection:
+        connection.execute(f"DROP SCHEMA IF EXISTS {LOADING_SCHEMA} CASCADE")
+
+
 def load_edges(
     database_url: str,
     edges: Iterable[GraphItem],
@@ -82,52 +131,3 @@ def load_edges(
                 _log.exception("could not drop the loading schema")
             raise
     return edge_count
-
-
-def _build_and_swap(
-    database_url: str,
-    edges: Iterable[GraphItem],
-    *,
-    dump_date: str,
-    log_every: int,
-) -> int:
-    """Rebuild, stage, merge, finalize, gate, and swap `loading`.
-
-    Returns:
-        The number of edges in the swapped-in graph.
-
-    Raises:
-        ValueError: If `edges` yielded nothing.
-    """
-    schema_sql = _SCHEMA_SQL_PATH.read_text(encoding="utf-8")
-    with psycopg.connect(database_url, autocommit=True) as connection:
-        rebuild_schema(connection.cursor(), schema_sql)
-
-    count, seen_codes = stage_items(database_url, edges, log_every=log_every)
-    if count == 0:
-        msg = "refusing to swap an empty graph into public (0 items staged)"
-        raise ValueError(msg)
-    _log_progress(count)
-
-    with psycopg.connect(database_url, autocommit=True) as connection:
-        cursor = connection.cursor()
-        set_search_path_or_raise(cursor, LOADING_SCHEMA)
-        counts = merge_staged_data(cursor, seen_codes, dump_date)
-        check_unknown_languages_or_raise(counts)
-        build_indexes(cursor)
-        fill_pickable_terms(cursor)
-        vacuum_analyze(connection)
-        cursor.execute("SELECT count(*) FROM edge")
-        (edge_count,) = cursor.fetchone() or (0,)
-        with logged_step("swap schemas"):
-            swap_schemas(connection)
-    return edge_count
-
-
-def _drop_loading_schema(database_url: str) -> None:
-    with psycopg.connect(database_url, autocommit=True) as connection:
-        connection.execute(f"DROP SCHEMA IF EXISTS {LOADING_SCHEMA} CASCADE")
-
-
-def _log_progress(count: int) -> None:
-    _log.info("staged %s items", f"{count:,}")

@@ -18,6 +18,20 @@ from etymyriad.load.schema import (
 _log = logging.getLogger(__name__)
 
 
+def _swap_schemas_once(connection: psycopg.Connection) -> None:
+    """Run the swap in one transaction.
+
+    DDL is transactional in Postgres, so a failure here leaves the
+    pre-swap state untouched.
+    """
+    with connection.transaction():
+        connection.execute(f"""
+            SET LOCAL lock_timeout = '{SWAP_LOCK_TIMEOUT_SECONDS}s';
+            DROP SCHEMA {LIVE_SCHEMA} CASCADE;
+            ALTER SCHEMA {LOADING_SCHEMA} RENAME TO {LIVE_SCHEMA};
+        """)
+
+
 def swap_schemas(connection: psycopg.Connection) -> None:
     """Atomically replace `public` with `loading`, retrying lock timeouts.
 
@@ -40,17 +54,3 @@ def swap_schemas(connection: psycopg.Connection) -> None:
         else:
             return
     _swap_schemas_once(connection)
-
-
-def _swap_schemas_once(connection: psycopg.Connection) -> None:
-    """Run the swap in one transaction.
-
-    DDL is transactional in Postgres, so a failure here leaves the
-    pre-swap state untouched.
-    """
-    with connection.transaction():
-        connection.execute(f"""
-            SET LOCAL lock_timeout = '{SWAP_LOCK_TIMEOUT_SECONDS}s';
-            DROP SCHEMA {LIVE_SCHEMA} CASCADE;
-            ALTER SCHEMA {LOADING_SCHEMA} RENAME TO {LIVE_SCHEMA};
-        """)
