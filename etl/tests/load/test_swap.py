@@ -7,6 +7,7 @@ import psycopg
 import psycopg.errors
 import pytest
 
+from etymyriad.load import swap
 from etymyriad.load.schema import LOADING_SCHEMA
 from etymyriad.load.swap import swap_schemas
 
@@ -34,6 +35,7 @@ def test_swap_schemas_retries_a_lock_timeout(
         else pytest.raises(psycopg.errors.LockNotAvailable)
     )
     sleeps_seconds: list[float] = []
+    monkeypatch.setattr(swap, "SWAP_LOCK_TIMEOUT_SECONDS", 0.1)
     with psycopg.connect(db_url, autocommit=True) as connection:
         connection.execute(f"CREATE SCHEMA {LOADING_SCHEMA}")
         connection.execute(f"CREATE TABLE {LOADING_SCHEMA}.marker (gen int)")

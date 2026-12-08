@@ -17,12 +17,6 @@ from etymyriad.load.schema import (
 
 _log = logging.getLogger(__name__)
 
-_SWAP_SCHEMAS_SQL = f"""
-    SET LOCAL lock_timeout = '{SWAP_LOCK_TIMEOUT_SECONDS}s';
-    DROP SCHEMA {LIVE_SCHEMA} CASCADE;
-    ALTER SCHEMA {LOADING_SCHEMA} RENAME TO {LIVE_SCHEMA};
-"""
-
 
 def swap_schemas(connection: psycopg.Connection) -> None:
     """Atomically replace `public` with `loading`, retrying lock timeouts.
@@ -55,4 +49,8 @@ def _swap_schemas_once(connection: psycopg.Connection) -> None:
     pre-swap state untouched.
     """
     with connection.transaction():
-        connection.execute(_SWAP_SCHEMAS_SQL)
+        connection.execute(f"""
+            SET LOCAL lock_timeout = '{SWAP_LOCK_TIMEOUT_SECONDS}s';
+            DROP SCHEMA {LIVE_SCHEMA} CASCADE;
+            ALTER SCHEMA {LOADING_SCHEMA} RENAME TO {LIVE_SCHEMA};
+        """)
