@@ -4,8 +4,8 @@ A review of the `etl/` package's layout and test suite, with a plan to
 restructure the first and cull the second. Reviewed at `a62787e`,
 re-checked against `f39d600` (v0.5.4, 2026-10-12), against `101d4a1`
 (v0.5.8, 2026-11-19), against `3b41fb9` (2026-11-22), and again against
-`d82ecbf` (v0.6.1, 2026-11-30). Steps 0 to 4 are done (2026-12-01).
-No other step has started.
+`d82ecbf` (v0.6.1, 2026-11-30). Steps 0 to 4 are done (2026-12-01),
+and steps 5 to 11 (2026-12-07). Phase 4 has not started.
 
 Line numbers in P7, P8, P10, and the "Re-check at `d82ecbf`" section
 are current. Elsewhere in Part 1 and in the appendices they are as of
@@ -995,6 +995,29 @@ replaces.
     SQL and tables that are gone once `load_edges` returns.
 11. Reorder the functions of every file by the P10 rule, and add the
     order check as the first test in `tests/test_structure.py`.
+
+Done (2026-12-07): 26 commits on `refactor/etl-phase-3`, 582 cases
+(540 plus 42 order checks), branch coverage still 99%, and a suite of
+about 8s. Where it differs from the plan:
+
+- `__main__.py` is 405 lines, not about 250. argparse alone is about
+  115 of them, and the rest is printing and usage errors.
+  `test_cli.py` is 642 lines, not about 400.
+- `unmapped_relation_names` stays in `normalize/edges.py`, since it
+  needs the dispatch table's names and `templates.py` can't import
+  `edges.py`. `templates.py` holds `TemplateContext` instead, because
+  the script builders need it.
+- Template names that name a language but use a generic shape (such as
+  `sa-com`, `zh-l`, and `ltc-l`) stay rows in `templates.py`, beside
+  the implied-language table. Step 13's literal check needs allowlist
+  entries for them.
+- Crosscheck gained `crosscheck/check.py` for `check_trees`, and
+  `sample_headwords` joined `report.py`.
+- Length folding moved to `normalize/terms.py`, since the pipeline and
+  the zh Compounds filter both use it.
+- Tests still import five `_name`s: `_section_of`, `_LOAD_LOCK_KEY`,
+  and the three staging SQL constants the two index tests read. Step
+  13's private name check will flag them.
 
 ### Phase 4: docs and guards
 
