@@ -6,6 +6,7 @@ import msgspec
 import pytest
 
 from etymyriad.normalize import WiktextractEntry, field_paths
+from etymyriad.normalize.wiktextract import section_of
 
 
 @pytest.mark.parametrize(
@@ -132,3 +133,18 @@ def test_field_paths_list_every_field_the_struct_reads() -> None:
         "senses.tags",
         "word",
     }
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        pytest.param(None, 0, id="missing-is-unspecified"),
+        pytest.param("2", 2, id="plain-number-counts"),
+        pytest.param("2a", 0, id="trailing-letter-is-unspecified"),
+        pytest.param("99999", 0, id="beyond-smallint-is-unspecified"),
+        pytest.param("²", 0, id="superscript-digit-is-unspecified"),
+    ],
+)
+def testsection_of(raw: str | None, expected: int) -> None:
+    """Only plain numbers within SMALLINT range count as a section."""
+    assert section_of(raw) == expected

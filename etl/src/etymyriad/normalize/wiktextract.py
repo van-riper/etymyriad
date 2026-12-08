@@ -17,7 +17,7 @@ if TYPE_CHECKING:
 type _NonEmptyText = Annotated[str, msgspec.Meta(min_length=1)]
 
 
-def _section_of(raw: str | None) -> int:
+def section_of(raw: str | None) -> int:
     """Parse Wiktextract's etymology_number, falling back to 0.
 
     A value that isn't a plain number Postgres's SMALLINT can hold is
@@ -114,7 +114,7 @@ class WiktextractEntry(msgspec.Struct, omit_defaults=True):
     @property
     def section(self) -> int:
         """The entry's etymology section number, 0 when unnumbered."""
-        return _section_of(self.etymology_number)
+        return section_of(self.etymology_number)
 
     @property
     def is_reconstruction_page(self) -> bool:

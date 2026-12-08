@@ -9,9 +9,9 @@ import pytest
 
 from etymyriad.load import load_edges
 from etymyriad.load.merge import (
-    _STAGE_ALIASES_SQL,
-    _STAGE_SECTION_PICKS_SQL,
-    _STAGE_TERM_KEYS_SQL,
+    STAGE_ALIASES_SQL,
+    STAGE_SECTION_PICKS_SQL,
+    STAGE_TERM_KEYS_SQL,
 )
 from etymyriad.load.schema import rebuild_schema, set_search_path_or_raise
 from etymyriad.model import (
@@ -399,8 +399,8 @@ def test_alias_joins_match_on_the_headword(db_url: str) -> None:
         cur = conn.cursor()
         rebuild_schema(cur, _SCHEMA.read_text(encoding="utf-8"))
         set_search_path_or_raise(cur, "loading")
-        cur.execute(_STAGE_TERM_KEYS_SQL)
-        alias_select = _STAGE_ALIASES_SQL.split(" AS", 1)[1]
+        cur.execute(STAGE_TERM_KEYS_SQL)
+        alias_select = STAGE_ALIASES_SQL.split(" AS", 1)[1]
         plan = cur.execute(f"EXPLAIN {alias_select}").fetchall()
     filters = [line for (line,) in plan if "Filter" in line]
     assert filters
@@ -413,7 +413,7 @@ def test_section_picks_are_indexed_on_their_join_keys(db_url: str) -> None:
         cur = conn.cursor()
         rebuild_schema(cur, _SCHEMA.read_text(encoding="utf-8"))
         set_search_path_or_raise(cur, "loading")
-        cur.execute(_STAGE_SECTION_PICKS_SQL)
+        cur.execute(STAGE_SECTION_PICKS_SQL)
     assert _rows(
         db_url,
         """

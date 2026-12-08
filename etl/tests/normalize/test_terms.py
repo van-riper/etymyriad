@@ -8,7 +8,6 @@ from tests.normalize.entries import entry
 from etymyriad.model import Sense, Term
 from etymyriad.normalize import term_of_entry
 from etymyriad.normalize.terms import lang_and_term, referenced_term
-from etymyriad.normalize.wiktextract import _section_of
 
 if TYPE_CHECKING:
     from etymyriad.normalize import WiktextractEntry
@@ -179,21 +178,6 @@ def test_entry_lang_code_is_canonicalized() -> None:
     """An entry's own code goes through the registry too."""
     record = entry("खान्देशी", "khn", pos="noun")
     assert term_of_entry(record).lang_code == "ahr"
-
-
-@pytest.mark.parametrize(
-    ("raw", "expected"),
-    [
-        pytest.param(None, 0, id="missing-is-unspecified"),
-        pytest.param("2", 2, id="plain-number-counts"),
-        pytest.param("2a", 0, id="trailing-letter-is-unspecified"),
-        pytest.param("99999", 0, id="beyond-smallint-is-unspecified"),
-        pytest.param("²", 0, id="superscript-digit-is-unspecified"),
-    ],
-)
-def test_section_of(raw: str | None, expected: int) -> None:
-    """Only plain numbers within SMALLINT range count as a section."""
-    assert _section_of(raw) == expected
 
 
 def test_entry_term_carries_its_section() -> None:

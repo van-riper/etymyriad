@@ -6,7 +6,7 @@ import psycopg
 import pytest
 
 from etymyriad.load import load_edges
-from etymyriad.load.schema import _LOAD_LOCK_KEY
+from etymyriad.load.schema import LOAD_LOCK_KEY
 from etymyriad.model import EtymEdge, RelType, Sense, Term
 
 _EDGE = EtymEdge(
@@ -80,7 +80,7 @@ def test_load_edges_refuses_to_swap_an_empty_graph(db_url: str) -> None:
 def test_load_edges_rejects_a_concurrent_run(db_url: str) -> None:
     """A second load fails fast instead of racing the first."""
     with psycopg.connect(db_url, autocommit=True) as holder:
-        holder.execute("SELECT pg_advisory_lock(%s)", (_LOAD_LOCK_KEY,))
+        holder.execute("SELECT pg_advisory_lock(%s)", (LOAD_LOCK_KEY,))
         with pytest.raises(RuntimeError, match="already in progress"):
             load_edges(db_url, [_EDGE], dump_date="2026-09-02")
 

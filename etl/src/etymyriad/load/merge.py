@@ -39,7 +39,7 @@ _COUNT_EDGES_SQL = """
 # own flag wins over references: a variety's starred citation can name
 # a word that has a real page in its full language. Soft-redirect pages
 # that disagree on their target name none.
-_STAGE_TERM_KEYS_SQL = """
+STAGE_TERM_KEYS_SQL = """
     CREATE UNLOGGED TABLE stg_term_key AS
     SELECT lang_code, headword,
            COALESCE(bool_or(is_reconstructed) FILTER (WHERE has_sense),
@@ -66,7 +66,7 @@ _STAGE_TERM_KEYS_SQL = """
 # Reconstructions are exempt, since a proto-form's macron is a claim
 # about vowel length. A stub matching more than one real twin is left
 # alone.
-_STAGE_ALIASES_SQL = r"""
+STAGE_ALIASES_SQL = r"""
     CREATE UNLOGGED TABLE stg_alias AS
     WITH twin AS (
         SELECT stub.lang_code, stub.headword AS from_headword,
@@ -137,7 +137,7 @@ _MERGE_SENSES_SQL = """
 # claims unique to one section survive. The edge merge's planner can
 # misjudge its row count as one and nest-loop into these tables, so
 # the indexes keep each probe cheap whatever the plan.
-_STAGE_SECTION_PICKS_SQL = """
+STAGE_SECTION_PICKS_SQL = """
     CREATE UNLOGGED TABLE stg_id_section AS
     SELECT lang_code, headword, wiktionary_id, min(section) AS section
     FROM stg_section_claim
@@ -446,13 +446,13 @@ def merge_staged_data(
     staged, unknown = row
 
     for name, sql in (
-        ("stage term keys", _STAGE_TERM_KEYS_SQL),
-        ("stage aliases", _STAGE_ALIASES_SQL),
+        ("stage term keys", STAGE_TERM_KEYS_SQL),
+        ("stage aliases", STAGE_ALIASES_SQL),
         ("analyze staging", "ANALYZE stg_term_key, stg_alias"),
         ("merge terms", _MERGE_TERMS_SQL),
         ("analyze terms", "ANALYZE term"),
         ("merge senses", _MERGE_SENSES_SQL),
-        ("stage section picks", _STAGE_SECTION_PICKS_SQL),
+        ("stage section picks", STAGE_SECTION_PICKS_SQL),
         (
             "analyze section picks",
             "ANALYZE stg_id_section, stg_listing_section, stg_reading_section",

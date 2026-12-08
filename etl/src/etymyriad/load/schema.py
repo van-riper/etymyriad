@@ -8,7 +8,7 @@ import psycopg.sql
 LOADING_SCHEMA = "loading"
 LIVE_SCHEMA = "public"
 
-_LOAD_LOCK_KEY = zlib.crc32(b"etymyriad.load_edges")
+LOAD_LOCK_KEY = zlib.crc32(b"etymyriad.load_edges")
 
 _STAGING_DDL_SQL = """
     CREATE UNLOGGED TABLE stg_term (
@@ -101,7 +101,7 @@ def acquire_load_lock_or_raise(cursor: psycopg.Cursor) -> None:
     Raises:
         RuntimeError: If another connection already holds the lock.
     """
-    cursor.execute("SELECT pg_try_advisory_lock(%s)", (_LOAD_LOCK_KEY,))
+    cursor.execute("SELECT pg_try_advisory_lock(%s)", (LOAD_LOCK_KEY,))
     row = cursor.fetchone()
     if row is None or not row[0]:
         msg = "another load_edges run is already in progress"
