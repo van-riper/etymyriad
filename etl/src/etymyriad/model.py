@@ -37,7 +37,7 @@ class RelType(StrEnum):
     CONTAINS = "contains"
 
 
-_MAX_SECTION = 32_767
+MAX_SECTION = 32_767
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,8 +88,8 @@ class Term:
         Raises:
             ValueError: If section is negative or above 32767.
         """
-        if not 0 <= self.section <= _MAX_SECTION:
-            msg = f"Term.section must be 0..{_MAX_SECTION}, got {self.section}"
+        if not 0 <= self.section <= MAX_SECTION:
+            msg = f"Term.section must be 0..{MAX_SECTION}, got {self.section}"
             raise ValueError(msg)
 
     @property

@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Annotated, get_args
 
 import msgspec
 
-from etymyriad.model import _MAX_SECTION
+from etymyriad.model import MAX_SECTION
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -28,7 +28,7 @@ def _section_of(raw: str | None) -> int:
     """
     if raw is None or not (raw.isascii() and raw.isdigit()):
         return 0
-    if int(raw) > _MAX_SECTION:
+    if int(raw) > MAX_SECTION:
         return 0
     return int(raw)
 
