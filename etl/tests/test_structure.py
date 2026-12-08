@@ -18,6 +18,32 @@ _SOURCE = _TESTS.parent / "src" / "etymyriad"
 _MODULES = sorted(_SOURCE.rglob("*.py"))
 _TEST_MODULES = sorted(_TESTS.rglob("*.py"))
 
+# Mirrors the boundary table in etl/CLAUDE.md: what each top-level module
+# or package may import from the rest of etymyriad.
+_ALLOWED_IMPORTS: dict[str, frozenset[str]] = {
+    "__init__": frozenset(),
+    "datafiles": frozenset(),
+    "model": frozenset(),
+    "config": frozenset(),
+    "edgefile": frozenset({"config", "datafiles", "model"}),
+    "languages": frozenset({"config", "model"}),
+    "normalize": frozenset({"config", "model", "languages"}),
+    "dump": frozenset({"config", "datafiles", "languages", "normalize"}),
+    "load": frozenset({"config", "model", "languages"}),
+    "crosscheck": frozenset({"config", "model", "languages", "normalize"}),
+    "__main__": frozenset({
+        "config",
+        "crosscheck",
+        "datafiles",
+        "dump",
+        "edgefile",
+        "languages",
+        "load",
+        "model",
+        "normalize",
+    }),
+}
+
 
 def _uses_of_later_definitions(tree: ast.Module) -> Iterator[str]:
     """Yield each use of a module-level name defined below its user."""
@@ -52,6 +78,40 @@ def _private_file_name(path: Path) -> Iterator[str]:
         yield f"1: {path.name} starts with _"
 
 
+def _etymyriad_imports(tree: ast.Module) -> Iterator[tuple[int, list[str]]]:
+    """Yield each etymyriad module a module imports.
+
+    Yields:
+        (line, the module's dotted path below `etymyriad`).
+    """
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            modules = [alias.name for alias in node.names]
+        elif isinstance(node, ast.ImportFrom) and node.module == "etymyriad":
+            modules = [f"etymyriad.{alias.name}" for alias in node.names]
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            modules = [node.module]
+        else:
+            continue
+        for module in modules:
+            top, *below = module.split(".")
+            if top == "etymyriad":
+                yield node.lineno, below
+
+
+def _boundary_breaks(path: Path, tree: ast.Module) -> Iterator[str]:
+    """Yield each import that leaves the module's allowed imports."""
+    unit = path.parts[0].removesuffix(".py")
+    for lineno, parts in _etymyriad_imports(tree):
+        target = parts[0]
+        if target == unit:
+            continue
+        if target not in _ALLOWED_IMPORTS[unit]:
+            yield f"{lineno}: {unit} imports {target}"
+        elif len(parts) > 1:
+            yield f"{lineno}: imports {'.'.join(parts)}, past its __init__"
+
+
 def _breaks(path: Path, tree: ast.Module) -> list[str]:
     """List each layout rule a source module breaks.
 
@@ -62,6 +122,7 @@ def _breaks(path: Path, tree: ast.Module) -> list[str]:
         "function order": _uses_of_later_definitions(tree),
         "file-private name": _private_imports(tree),
         "file name": _private_file_name(path),
+        "package boundary": _boundary_breaks(path, tree),
     }
     return [
         f"{rule}, {found}"
@@ -89,6 +150,30 @@ def _breaks(path: Path, tree: ast.Module) -> list[str]:
             "load/_merge.py", "", {"file name"}, id="underscore-file-name"
         ),
         pytest.param("load/__init__.py", "", set(), id="package-init"),
+        pytest.param(
+            "load/merge.py",
+            "from etymyriad.normalize import normalize\n",
+            {"package boundary"},
+            id="load-imports-normalize",
+        ),
+        pytest.param(
+            "dump.py",
+            "from etymyriad.normalize.terms import has_term\n",
+            {"package boundary"},
+            id="past-another-init",
+        ),
+        pytest.param(
+            "dump.py",
+            "from etymyriad import datafiles\nimport etymyriad.normalize\n",
+            set(),
+            id="allowed-imports",
+        ),
+        pytest.param(
+            "normalize/edges.py",
+            "from etymyriad.normalize.terms import has_term\n",
+            set(),
+            id="own-package-module",
+        ),
     ],
 )
 def test_a_module_breaking_a_rule_fails_its_check(
