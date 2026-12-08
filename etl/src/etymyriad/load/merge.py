@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING, NamedTuple
 
 from etymyriad.config import UNMAPPED_LOG_LIMIT
 from etymyriad.languages import LanguageKind, resolve_language
-from etymyriad.load._timing import logged_step
+from etymyriad.load.timing import logged_step
 
 if TYPE_CHECKING:
     from collections.abc import Iterable

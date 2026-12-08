@@ -7,15 +7,15 @@ from typing import LiteralString
 import psycopg
 import pytest
 
-from etymyriad.load._merge import (
+from etymyriad.load.merge import (
     _STAGE_ALIASES_SQL,
     _STAGE_SECTION_PICKS_SQL,
     _STAGE_TERM_KEYS_SQL,
     MergeCounts,
     _merge_staged_data,
 )
-from etymyriad.load._schema import _rebuild_schema, _set_search_path_or_raise
-from etymyriad.load._staging import _stage_items
+from etymyriad.load.schema import _rebuild_schema, _set_search_path_or_raise
+from etymyriad.load.staging import _stage_items
 from etymyriad.model import (
     EtymEdge,
     GraphItem,

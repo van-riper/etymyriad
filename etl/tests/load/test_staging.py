@@ -5,8 +5,8 @@ from pathlib import Path
 import psycopg
 import pytest
 
-from etymyriad.load._schema import _rebuild_schema
-from etymyriad.load._staging import _stage_items
+from etymyriad.load.schema import _rebuild_schema
+from etymyriad.load.staging import _stage_items
 from etymyriad.model import Sense, Term
 
 _SCHEMA_SQL_PATH = Path(__file__).resolve().parents[3] / "db" / "schema.sql"

@@ -7,22 +7,22 @@ from typing import TYPE_CHECKING
 import psycopg
 
 from etymyriad.config import PROGRESS_LOG_INTERVAL
-from etymyriad.load._finalize import (
+from etymyriad.load.finalize import (
     _build_indexes,
     _check_unknown_languages_or_raise,
     _fill_pickable_terms,
     _vacuum_analyze,
 )
-from etymyriad.load._merge import _merge_staged_data
-from etymyriad.load._schema import (
+from etymyriad.load.merge import _merge_staged_data
+from etymyriad.load.schema import (
     _TARGET_SCHEMA,
     _acquire_load_lock_or_raise,
     _rebuild_schema,
     _set_search_path_or_raise,
 )
-from etymyriad.load._staging import _stage_items
-from etymyriad.load._swap import _swap_schemas
-from etymyriad.load._timing import logged_step
+from etymyriad.load.staging import _stage_items
+from etymyriad.load.swap import _swap_schemas
+from etymyriad.load.timing import logged_step
 
 if TYPE_CHECKING:
     from collections.abc import Iterable

@@ -7,8 +7,8 @@ import psycopg
 import psycopg.errors
 import pytest
 
-from etymyriad.load._schema import _TARGET_SCHEMA
-from etymyriad.load._swap import _swap_schemas
+from etymyriad.load.schema import _TARGET_SCHEMA
+from etymyriad.load.swap import _swap_schemas
 
 
 @pytest.mark.parametrize(

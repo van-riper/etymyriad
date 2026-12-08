@@ -10,7 +10,7 @@ from etymyriad.config import (
     SWAP_LOCK_TIMEOUT_SECONDS,
     SWAP_RETRY_DELAYS_SECONDS,
 )
-from etymyriad.load._schema import (
+from etymyriad.load.schema import (
     _LIVE_SCHEMA,
     _TARGET_SCHEMA,
 )

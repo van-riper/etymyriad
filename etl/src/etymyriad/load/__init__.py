@@ -7,6 +7,6 @@ leaves `public` untouched and drops `loading`, and a run that succeeds
 replaces `public` outright rather than upserting into it.
 """
 
-from etymyriad.load._load import load_edges
+from etymyriad.load.pipeline import load_edges
 
 __all__ = ["load_edges"]

@@ -6,7 +6,7 @@ import psycopg
 import pytest
 
 from etymyriad.load import load_edges
-from etymyriad.load._schema import _LOAD_LOCK_KEY
+from etymyriad.load.schema import _LOAD_LOCK_KEY
 from etymyriad.model import EtymEdge, RelType, Sense, Term
 
 _EDGE = EtymEdge(

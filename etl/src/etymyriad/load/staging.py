@@ -8,7 +8,7 @@ import psycopg
 
 from etymyriad.config import PROGRESS_LOG_INTERVAL
 from etymyriad.languages import resolve_language
-from etymyriad.load._schema import _TARGET_SCHEMA
+from etymyriad.load.schema import _TARGET_SCHEMA
 from etymyriad.model import EtymEdge, SectionClaim
 
 if TYPE_CHECKING:

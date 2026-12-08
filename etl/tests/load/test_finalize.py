@@ -6,10 +6,10 @@ import psycopg
 import pytest
 
 from etymyriad.load import load_edges
-from etymyriad.load._finalize import (
+from etymyriad.load.finalize import (
     _check_unknown_languages_or_raise,
 )
-from etymyriad.load._merge import MergeCounts
+from etymyriad.load.merge import MergeCounts
 from etymyriad.model import EtymEdge, RelType, Sense, Term
 
 if TYPE_CHECKING:
@@ -90,7 +90,7 @@ def test_cleanup_failure_does_not_mask_the_original_error(
         raise OSError(msg)
 
     monkeypatch.setattr(
-        "etymyriad.load._load._drop_loading_schema", _broken_cleanup
+        "etymyriad.load.pipeline._drop_loading_schema", _broken_cleanup
     )
     with pytest.raises(RuntimeError, match="original"):
         load_edges(db_url, _failing_edges(), dump_date="2026-09-02")

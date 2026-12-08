@@ -9,10 +9,10 @@ from etymyriad.config import (
     INDEX_BUILD_MAINTENANCE_WORK_MEM,
     MAX_UNKNOWN_LANGUAGE_SHARE,
 )
-from etymyriad.load._timing import logged_step
+from etymyriad.load.timing import logged_step
 
 if TYPE_CHECKING:
-    from etymyriad.load._merge import MergeCounts
+    from etymyriad.load.merge import MergeCounts
 
 _BUILD_INDEXES_SQL = f"""
     SET maintenance_work_mem = '{INDEX_BUILD_MAINTENANCE_WORK_MEM}';
