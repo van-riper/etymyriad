@@ -1,16 +1,16 @@
 """Check the ETL's edges against Wiktionary's own etymology trees."""
 
-from etymyriad.crosscheck._compare import graph_index, missing_edges
-from etymyriad.crosscheck._fetch import (
+from etymyriad.crosscheck.compare import graph_index, missing_edges
+from etymyriad.crosscheck.fetch import (
     edited_after_dump,
     extract_tree,
     fetch_tree,
 )
-from etymyriad.crosscheck._report import (
+from etymyriad.crosscheck.report import (
     headwords_by_language,
     tree_headwords,
 )
-from etymyriad.crosscheck._tree import TreeEdge, TreeNode, tree_edges
+from etymyriad.crosscheck.tree import TreeEdge, TreeNode, tree_edges
 
 __all__ = [
     "TreeEdge",

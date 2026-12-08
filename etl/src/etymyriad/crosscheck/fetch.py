@@ -6,13 +6,13 @@ import re
 from typing import TYPE_CHECKING, Any
 
 from etymyriad.config import USER_AGENT, WIKTIONARY_API_URL
-from etymyriad.crosscheck._compare import _folded
+from etymyriad.crosscheck.compare import _folded
 from etymyriad.languages import resolve_language
 
 if TYPE_CHECKING:
     import httpx
 
-    from etymyriad.crosscheck._tree import TreeNode
+    from etymyriad.crosscheck.tree import TreeNode
 
 _TREE_ATTRIBUTES = re.compile(
     r'data-lang="([^"]*)"[^>]*?data-ety-tree-json="([^"]*)"'

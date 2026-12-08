@@ -10,7 +10,7 @@ from etymyriad.normalize import referenced_term_key
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
 
-    from etymyriad.crosscheck._tree import TreeEdge
+    from etymyriad.crosscheck.tree import TreeEdge
     from etymyriad.model import GraphItem
 
 type NodeKey = tuple[str, str]
