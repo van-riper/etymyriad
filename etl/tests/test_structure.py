@@ -10,6 +10,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from etymyriad.languages import resolve_language
+
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
@@ -112,6 +114,64 @@ def _boundary_breaks(path: Path, tree: ast.Module) -> Iterator[str]:
             yield f"{lineno}: imports {'.'.join(parts)}, past its __init__"
 
 
+def _is_language_code(node: ast.expr | None) -> bool:
+    """Whether a node is a string literal the registry knows as a code.
+
+    Returns:
+        True for a literal such as "ko", False for any other node.
+    """
+    return (
+        isinstance(node, ast.Constant)
+        and isinstance(node.value, str)
+        and resolve_language(node.value) is not None
+    )
+
+
+def _compares_a_language(node: ast.Compare) -> bool:
+    """Whether a comparison tests a language against a code literal.
+
+    Returns:
+        True when one side's name says it holds a language and another
+        side is, or holds, a language code literal.
+    """
+    sides = [node.left, *node.comparators]
+    holders = [
+        ast.unparse(side)
+        for side in sides
+        if isinstance(side, ast.Name | ast.Attribute)
+    ]
+    literals = [
+        element
+        for side in sides
+        for element in (
+            side.elts
+            if isinstance(side, ast.Tuple | ast.List | ast.Set)
+            else [side]
+        )
+    ]
+    return any("lang" in holder for holder in holders) and any(
+        map(_is_language_code, literals)
+    )
+
+
+def _language_literals(tree: ast.Module) -> Iterator[str]:
+    """Yield each comparison to, or table of, language code literals."""
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Compare) and _compares_a_language(node):
+            yield f"{node.lineno}: compares a language to a literal"
+        elif isinstance(node, ast.Dict | ast.Set):
+            columns = (
+                [node.keys, node.values]
+                if isinstance(node, ast.Dict)
+                else [node.elts]
+            )
+            if any(
+                column and all(map(_is_language_code, column))
+                for column in columns
+            ):
+                yield f"{node.lineno}: a table of language codes"
+
+
 def _breaks(path: Path, tree: ast.Module) -> list[str]:
     """List each layout rule a source module breaks.
 
@@ -124,6 +184,11 @@ def _breaks(path: Path, tree: ast.Module) -> list[str]:
         "file name": _private_file_name(path),
         "package boundary": _boundary_breaks(path, tree),
     }
+    is_generic = path.parts[0] != "languages" and (
+        path.parts[:2] != ("normalize", "scripts")
+    )
+    if is_generic:
+        checks["language literal"] = _language_literals(tree)
     return [
         f"{rule}, {found}"
         for rule, breaks in checks.items()
@@ -173,6 +238,54 @@ def _breaks(path: Path, tree: ast.Module) -> list[str]:
             "from etymyriad.normalize.terms import has_term\n",
             set(),
             id="own-package-module",
+        ),
+        pytest.param(
+            "normalize/edges.py",
+            "korean = term.lang_code == 'ko'\n",
+            {"language literal"},
+            id="compares-a-language",
+        ),
+        pytest.param(
+            "normalize/edges.py",
+            "cjk = lang_code in ('ja', 'ko')\n",
+            {"language literal"},
+            id="compares-to-languages",
+        ),
+        pytest.param(
+            "load/merge.py",
+            "WEIGHTS = {'ja': 1, 'ko': 2}\n",
+            {"language literal"},
+            id="table-keyed-by-language",
+        ),
+        pytest.param(
+            "normalize/templates.py",
+            "BOXES = {'ar-rootbox': 'ar'}\n",
+            {"language literal"},
+            id="table-of-languages",
+        ),
+        pytest.param(
+            "normalize/edges.py",
+            "CJK = {'ja', 'ko', 'zh'}\n",
+            {"language literal"},
+            id="set-of-languages",
+        ),
+        pytest.param(
+            "normalize/edges.py",
+            "RULES = {'af': 1, 'suffix': 2}\nnamed = lang_code != ''\n",
+            set(),
+            id="no-language-named",
+        ),
+        pytest.param(
+            "normalize/scripts/cjk.py",
+            "korean = term.lang_code == 'ko'\n",
+            set(),
+            id="script-module",
+        ),
+        pytest.param(
+            "languages/aliases.py",
+            "ALIASES = {'ko': 'kor'}\n",
+            set(),
+            id="registry-module",
         ),
     ],
 )
