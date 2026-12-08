@@ -50,7 +50,6 @@ if TYPE_CHECKING:
     from etymyriad.model import GraphItem, RelType
 
 
-_REFILTER = "re-run `etymyriad filter` on the raw dump"
 _log = logging.getLogger(__name__)
 
 _LOG_FORMAT = "%(asctime)s %(levelname)s %(message)s"
@@ -87,28 +86,17 @@ def _print_rel_type_breakdown(counts: Counter[RelType]) -> None:
 def _default_edges(command: str) -> str | None:
     """Pick the edge file a command uses when --edges is omitted.
 
-    `normalize` and `all` use the default edge file whether or not it
-    exists. `load` and `crosscheck` use it only when it exists and is no
-    older than the filtered dump or the raw dump, so a load never pairs
-    one dump's edges with another's date.
+    `normalize` and `all` write the default edge file, so they take it
+    whether or not it exists. `load` and `crosscheck` take it only when
+    it is current.
 
     Returns:
         The path, or None when there is no edge file to read.
     """
-    edges = datafiles.edges_path()
     if command in {"normalize", "all"}:
-        return str(edges)
-    raw_date = datafiles.local_dump_date()
-    if raw_date is not None and not datafiles.is_current(
-        edges, datafiles.raw_dump_path(raw_date)
-    ):
-        return None
-    dump = datafiles.data_path()
-    if not dump.is_file():
-        return str(edges) if edges.is_file() else None
-    if datafiles.is_current(edges, dump):
-        return str(edges)
-    return None
+        return str(datafiles.edges_path())
+    edges = datafiles.current_edge_file()
+    return None if edges is None else str(edges)
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -275,12 +263,12 @@ def _resolve_usage(args: argparse.Namespace) -> str | None:
         when the command can run.
     """
     if args.command == "filter":
-        return _missing_fields_error(args.input)
+        return _missing_fields_error(Path(args.input))
     needs_dump = {"parse", "normalize", "crosscheck"}
     if args.command in needs_dump and not datafiles.data_path().is_file():
         return "no filtered dump in data/: run `etymyriad filter`"
     if args.command in needs_dump - {"parse"}:
-        fields_error = _missing_fields_error(str(datafiles.data_path()))
+        fields_error = _missing_fields_error(datafiles.data_path())
         if fields_error is not None:
             return fields_error
     reads_edges = {"normalize", "load", "all", "crosscheck"}
@@ -294,47 +282,12 @@ def _resolve_usage(args: argparse.Namespace) -> str | None:
     return None
 
 
-def _missing_fields_error(dump_path: str) -> str | None:
-    """Explain why a dump lacks fields the parser reads, if it does.
-
-    A dump with a sidecar, or at the default path, was trimmed by `filter`.
-    Any other dump, such as the raw `.gz`, carries every field. A dump
-    that doesn't exist is left for `stream_entries` to report.
-
-    Returns:
-        An error message, or None when the dump is safe to read.
-    """
-    dump = Path(dump_path)
-    if not dump.exists():
-        return None
-    kept = datafiles.read_fields(dump)
-    if kept is None:
-        if dump.resolve() != datafiles.data_path().resolve():
-            return None
-        sidecar = datafiles.fields_path(dump).name
-        return f"{dump} has no {sidecar}: {_REFILTER}"
-    missing = ", ".join(sorted(field_paths() - kept))
-    if not missing:
-        return None
-    return f"{dump} lacks fields the parser reads ({missing}): {_REFILTER}"
+def _missing_fields_error(dump: Path) -> str | None:
+    return datafiles.missing_fields_error(dump, field_paths())
 
 
-def _local_dump_date() -> str:
-    """Read the dump date that citations and tree fetches name.
-
-    The raw dump's file name carries it, so a load cites the dump it
-    was built from even if kaikki.org has published a newer one since.
-
-    Returns:
-        The date, as YYYY-MM-DD.
-
-    Raises:
-        ValueError: If no raw dump is on disk.
-    """
-    dump_date = datafiles.local_dump_date()
-    if dump_date is None:
-        msg = "no raw dump in data/: run `etymyriad fetch-dump`"
-        raise ValueError(msg)
+def _cited_dump_date() -> str:
+    dump_date = datafiles.cited_dump_date()
     _log.info("citing the enwiktionary dump dated %s", dump_date)
     return dump_date
 
@@ -398,7 +351,7 @@ def _miss_marker(
 
 
 def _crosscheck(args: argparse.Namespace) -> int:
-    dump_date = _local_dump_date()
+    dump_date = _cited_dump_date()
     index = graph_index(read_edges(args.edges))
     headwords = _sample_headwords(args)
     checked = edge_count = missing_count = 0
@@ -440,8 +393,8 @@ def _run_all(args: argparse.Namespace, config: Config) -> int:
     counts = Counter()
     with httpx.Client(timeout=HTTP_TIMEOUT_SECONDS) as client:
         dump = ensure_filtered_dump(client)
-    dump_date = _local_dump_date()
-    fields_error = _missing_fields_error(str(dump))
+    dump_date = _cited_dump_date()
+    fields_error = _missing_fields_error(dump)
     if fields_error is not None:
         print(fields_error, file=sys.stderr)
         return 2
@@ -498,7 +451,7 @@ def _dispatch(args: argparse.Namespace, config: Config) -> int:
         return 0
 
     if args.command == "load":
-        dump_date = _local_dump_date()
+        dump_date = _cited_dump_date()
 
         _log.info("loading into %s", redact_dsn(config.database_url))
         counts = Counter()

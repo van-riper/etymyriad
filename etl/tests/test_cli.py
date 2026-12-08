@@ -642,39 +642,6 @@ class _EdgeFileCase(NamedTuple):
         pytest.param(
             _EdgeFileCase(
                 command="load",
-                dump_age=2_000,
-                edges_age=1_000,
-                raw_age=None,
-                expected_code=2,
-                expected_loaded=[],
-            ),
-            id="older-than-filtered-dump",
-        ),
-        pytest.param(
-            _EdgeFileCase(
-                command="load",
-                dump_age=500,
-                edges_age=1_000,
-                raw_age=2_000,
-                expected_code=2,
-                expected_loaded=[],
-            ),
-            id="older-than-raw-dump",
-        ),
-        pytest.param(
-            _EdgeFileCase(
-                command="load",
-                dump_age=None,
-                edges_age=1_000,
-                raw_age=None,
-                expected_code=0,
-                expected_loaded=[[_INHERITED_EDGE]],
-            ),
-            id="no-dump",
-        ),
-        pytest.param(
-            _EdgeFileCase(
-                command="load",
                 dump_age=1_000,
                 edges_age=None,
                 raw_age=None,
@@ -682,17 +649,6 @@ class _EdgeFileCase(NamedTuple):
                 expected_loaded=[],
             ),
             id="load-no-edge-file",
-        ),
-        pytest.param(
-            _EdgeFileCase(
-                command="crosscheck",
-                dump_age=1_000,
-                edges_age=None,
-                raw_age=None,
-                expected_code=2,
-                expected_loaded=[],
-            ),
-            id="crosscheck-no-edge-file",
         ),
     ],
 )
@@ -784,31 +740,11 @@ class _FieldsCase(NamedTuple):
             _FieldsCase(
                 ["normalize"],
                 "data/etymyriad-data.jsonl",
-                None,
-                2,
-                "re-run `etymyriad filter`",
-            ),
-            id="normalize-no-sidecar",
-        ),
-        pytest.param(
-            _FieldsCase(
-                ["normalize"],
-                "data/etymyriad-data.jsonl",
                 field_paths() - {_UNPARSED_FIELD},
                 2,
                 _UNPARSED_FIELD,
             ),
             id="normalize-missing-field",
-        ),
-        pytest.param(
-            _FieldsCase(
-                ["normalize"],
-                "data/etymyriad-data.jsonl",
-                field_paths() | {"retired_field"},
-                0,
-                None,
-            ),
-            id="normalize-retired-field",
         ),
         pytest.param(
             _FieldsCase(
@@ -819,16 +755,6 @@ class _FieldsCase(NamedTuple):
                 _UNPARSED_FIELD,
             ),
             id="filter-old-trim-missing-field",
-        ),
-        pytest.param(
-            _FieldsCase(
-                ["filter", "--input", "data/etymyriad-data.jsonl"],
-                "data/etymyriad-data.jsonl",
-                None,
-                2,
-                "re-run `etymyriad filter`",
-            ),
-            id="filter-relative-default-dump",
         ),
     ],
 )

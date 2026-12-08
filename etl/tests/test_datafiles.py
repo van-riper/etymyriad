@@ -1,14 +1,11 @@
 """Tests for the ETL's on-disk file layout."""
 
 import os
-from typing import TYPE_CHECKING
+from pathlib import Path
 
 import pytest
 
 from etymyriad import datafiles
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 
 def test_staged_path_renames_onto_the_target(tmp_path: Path) -> None:
@@ -102,3 +99,111 @@ def test_local_dump_date_picks_the_newest_raw_dump(data_dir: Path) -> None:
         datafiles.raw_dump_path(dump_date).write_bytes(b"")
 
     assert datafiles.local_dump_date() == "2026-09-02"
+
+
+@pytest.mark.parametrize(
+    ("edges_seconds", "filtered_seconds", "raw_seconds", "expected"),
+    [
+        pytest.param(2_000, 1_000, 500, True, id="current"),
+        pytest.param(1_000, 2_000, 500, False, id="older-than-filtered-dump"),
+        pytest.param(1_000, 500, 2_000, False, id="older-than-raw-dump"),
+        pytest.param(1_000, None, None, True, id="no-dump"),
+        pytest.param(None, 1_000, 500, False, id="no-edge-file"),
+    ],
+)
+def test_current_edge_file_is_no_older_than_either_dump(
+    data_dir: Path,
+    edges_seconds: int | None,
+    filtered_seconds: int | None,
+    raw_seconds: int | None,
+    *,
+    expected: bool,
+) -> None:
+    """The default edge file counts only if no dump on disk postdates it."""
+    data_dir.mkdir()
+    for path, seconds in (
+        (datafiles.edges_path(), edges_seconds),
+        (datafiles.data_path(), filtered_seconds),
+        (datafiles.raw_dump_path("2026-09-02"), raw_seconds),
+    ):
+        if seconds is not None:
+            _touch_at(path, seconds)
+    assert datafiles.current_edge_file() == (
+        datafiles.edges_path() if expected else None
+    )
+
+
+_PARSED_FIELDS = frozenset({"word", "senses.form_of.word"})
+
+
+@pytest.mark.parametrize(
+    ("dump_name", "sidecar", "expected_error"),
+    [
+        pytest.param(
+            "data/etymyriad-data.jsonl", None, "has no", id="no-sidecar"
+        ),
+        pytest.param(
+            "data/etymyriad-data.jsonl",
+            {"word"},
+            "(senses.form_of.word)",
+            id="missing-field",
+        ),
+        pytest.param(
+            "data/etymyriad-data.jsonl",
+            {*_PARSED_FIELDS, "retired"},
+            None,
+            id="retired-field",
+        ),
+        pytest.param(
+            "old.jsonl", {"word"}, "(senses.form_of.word)", id="old-trim"
+        ),
+        pytest.param("raw.jsonl.gz", None, None, id="untrimmed-dump"),
+        pytest.param("gone.jsonl", "absent", None, id="missing-dump"),
+    ],
+)
+def test_missing_fields_error_names_what_a_trimmed_dump_lacks(
+    tmp_path: Path,
+    dump_name: str,
+    sidecar: set[str] | str | None,
+    expected_error: str | None,
+) -> None:
+    """A trimmed dump is readable only if it kept every parsed field."""
+    dump = tmp_path / dump_name
+    if sidecar != "absent":
+        dump.parent.mkdir(exist_ok=True)
+        dump.write_text("", encoding="utf-8")
+    if isinstance(sidecar, set):
+        datafiles.write_fields(dump, sidecar)
+
+    error = datafiles.missing_fields_error(dump, _PARSED_FIELDS)
+
+    if expected_error is None:
+        assert error is None
+    else:
+        assert error is not None
+        assert expected_error in error
+        assert "re-run `etymyriad filter`" in error
+
+
+def test_missing_fields_error_resolves_a_relative_default_dump(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A relative path to the default dump still needs its sidecar."""
+    (tmp_path / "data").mkdir()
+    (tmp_path / "data" / "etymyriad-data.jsonl").write_text("", "utf-8")
+    monkeypatch.chdir(tmp_path)
+
+    error = datafiles.missing_fields_error(
+        Path("data/etymyriad-data.jsonl"), _PARSED_FIELDS
+    )
+
+    assert error is not None
+
+
+def test_cited_dump_date_needs_a_raw_dump(data_dir: Path) -> None:
+    """Citations name the raw dump's date, so there must be one on disk."""
+    with pytest.raises(ValueError, match="fetch-dump"):
+        datafiles.cited_dump_date()
+    data_dir.mkdir()
+    datafiles.raw_dump_path("2026-09-02").write_bytes(b"")
+    assert datafiles.cited_dump_date() == "2026-09-02"

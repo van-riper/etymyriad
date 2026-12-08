@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Generator, Iterable
+    from collections.abc import Generator, Iterable, Set
     from datetime import datetime
 
 DATA_DIR = Path(__file__).resolve().parents[3] / "data"
@@ -59,6 +59,25 @@ def local_dump_date() -> str | None:
     return max(dates, default=None)
 
 
+def cited_dump_date() -> str:
+    """Read the dump date that citations and tree fetches name.
+
+    The raw dump's file name carries it, so a load cites the dump it
+    was built from even if kaikki.org has published a newer one since.
+
+    Returns:
+        The date, as YYYY-MM-DD.
+
+    Raises:
+        ValueError: If no raw dump is on disk.
+    """
+    dump_date = local_dump_date()
+    if dump_date is None:
+        msg = "no raw dump in data/: run `etymyriad fetch-dump`"
+        raise ValueError(msg)
+    return dump_date
+
+
 def edges_path() -> Path:
     """Locate the edge file.
 
@@ -78,6 +97,27 @@ def is_current(edges: Path, dump: Path) -> bool:
         return edges.stat().st_mtime >= dump.stat().st_mtime
     except FileNotFoundError:
         return False
+
+
+def current_edge_file() -> Path | None:
+    """Find the default edge file, if it is no older than either dump.
+
+    A load must never pair one dump's edges with another's date, so an
+    edge file older than the filtered or the raw dump on disk is stale.
+
+    Returns:
+        The edge file's path, or None when it is absent or stale.
+    """
+    edges = edges_path()
+    if not edges.is_file():
+        return None
+    dumps = [data_path()]
+    raw_date = local_dump_date()
+    if raw_date is not None:
+        dumps.append(raw_dump_path(raw_date))
+    if all(is_current(edges, dump) for dump in dumps if dump.is_file()):
+        return edges
+    return None
 
 
 @contextlib.contextmanager
@@ -136,3 +176,33 @@ def read_fields(data_file: Path) -> frozenset[str] | None:
     except FileNotFoundError:
         return None
     return frozenset(json.loads(text))
+
+
+_REFILTER = "re-run `etymyriad filter` on the raw dump"
+
+
+def missing_fields_error(dump: Path, required: Set[str]) -> str | None:
+    """Explain why a dump lacks fields the parser reads, if it does.
+
+    A dump with a sidecar, or at the default path, was trimmed by `filter`.
+    Any other dump, such as the raw `.gz`, carries every field. A dump
+    that doesn't exist is left for its reader to report.
+
+    Args:
+        dump: The dump a command is about to read.
+        required: The dotted field paths the parser reads.
+
+    Returns:
+        An error message, or None when the dump is safe to read.
+    """
+    if not dump.exists():
+        return None
+    kept = read_fields(dump)
+    if kept is None:
+        if dump.resolve() != data_path().resolve():
+            return None
+        return f"{dump} has no {fields_path(dump).name}: {_REFILTER}"
+    missing = ", ".join(sorted(required - kept))
+    if not missing:
+        return None
+    return f"{dump} lacks fields the parser reads ({missing}): {_REFILTER}"
