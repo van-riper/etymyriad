@@ -116,8 +116,6 @@ def edges_from_ja_compound(
     piece_count = (max(positions, default=0) + 1) // 2
     for piece in range(1, piece_count + 1):
         lemma = args.get(str(2 * piece - 1), "")
-        if not has_term(lemma):
-            continue
         linkto = args.get(f"linkto{piece}") or (
             args.get("linkto", "") if piece == 1 else ""
         )
