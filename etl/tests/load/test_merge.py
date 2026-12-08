@@ -693,8 +693,15 @@ def test_dst_cited_edge_ignores_the_dst_pages_ids(db_url: str) -> None:
     assert _src_sections(db_url) == [(0, 0)]
 
 
+@pytest.mark.parametrize(
+    "declares_the_character",
+    [
+        pytest.param(False, id="no-claim"),
+        pytest.param(True, id="word-section-declares-the-character"),
+    ],
+)
 def test_contains_edge_into_a_word_with_several_entries_loads(
-    db_url: str,
+    db_url: str, *, declares_the_character: bool
 ) -> None:
     """A Compounds list names a word, never one of its sections."""
     character = Term("zh", "馬", section=4, senses=(Sense("character"),))
@@ -702,6 +709,11 @@ def test_contains_edge_into_a_word_with_several_entries_loads(
         Term("zh", "這馬", section=section, senses=(Sense("noun"),))
         for section in (1, 2)
     ]
+    claims = (
+        [SectionClaim(word_sections[1], wiktionary_id="馬")]
+        if declares_the_character
+        else []
+    )
     listing = EtymEdge(
         character,
         Term("zh", "這馬"),
@@ -709,7 +721,7 @@ def test_contains_edge_into_a_word_with_several_entries_loads(
         anchor="derived:2",
         anchor_on_src=True,
     )
-    _merge(db_url, [*word_sections, listing])
+    _merge(db_url, [*word_sections, *claims, listing])
     assert _rows(
         db_url,
         "SELECT rel_type::text, src_section, dst_section, anchor,"

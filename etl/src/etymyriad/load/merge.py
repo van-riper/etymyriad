@@ -210,7 +210,8 @@ _UNDECLARED_IDS_SQL = """
 # Hanja rule copy; see normalize/scripts/cjk.py for the others.
 # A Hanja page names only its Hangul headword, so the Hangul section
 # declaring the Hanja as its id ({{etymid|ko|一}}) gives the dst_section,
-# else the syllable section glossing it as one of its readings.
+# else the syllable section glossing it as one of its readings. Only an
+# alt_form edge is a Hanja link; a Compounds edge is cited on its src too.
 # shortcut: lists match the dst headword exactly, so a listed form
 # with a macron misses its unmarked page; fold it if spot checks show
 # misses.
@@ -246,12 +247,14 @@ _MERGE_EDGES_SQL = """
          AND id_section.wiktionary_id = e.src_wiktionary_id
         LEFT JOIN stg_id_section AS dst_id_section
           ON e.anchor_on_src
+         AND e.rel_type = 'alt_form'
          AND e.dst_section = 0
          AND dst_id_section.lang_code = e.dst_lang_code
          AND dst_id_section.headword = dst.headword
          AND dst_id_section.wiktionary_id = src.headword
         LEFT JOIN stg_reading_section AS dst_reading_section
           ON e.anchor_on_src
+         AND e.rel_type = 'alt_form'
          AND e.dst_section = 0
          AND dst_reading_section.lang_code = e.dst_lang_code
          AND dst_reading_section.headword = dst.headword
