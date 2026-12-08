@@ -33,13 +33,16 @@ from etymyriad.crosscheck import (
     tree_edges,
     tree_headwords,
 )
+from etymyriad.dump import (
+    download_raw_dump,
+    served_dump_date,
+    stream_entries,
+)
 from etymyriad.edgefile import read_edges, write_edges
-from etymyriad.kaikki import download_raw_dump, served_dump_date
 from etymyriad.languages import SNAPSHOT_PATH, is_known_language, sync_snapshot
 from etymyriad.load import load_edges
 from etymyriad.model import EtymEdge
 from etymyriad.normalize import field_paths, normalize
-from etymyriad.parse import stream_entries
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator
