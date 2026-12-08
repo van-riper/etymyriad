@@ -19,7 +19,7 @@ type GraphIndex = Mapping[NodeKey, set[NodeKey]]
 
 # shortcut: folds every language, so a real diacritic bug is hidden too;
 # split the comparison per language if that starts to matter.
-def _folded(key: NodeKey) -> NodeKey:
+def fold_marks(key: NodeKey) -> NodeKey:
     """Drop combining marks from a key's headword.
 
     Wiktionary page titles omit macrons its trees display, so exact keys
@@ -51,7 +51,7 @@ def graph_index(items: Iterable[GraphItem]) -> GraphIndex:
     index: defaultdict[NodeKey, set[NodeKey]] = defaultdict(set)
     for item in items:
         if isinstance(item, EtymEdge):
-            index[_folded(item.dst.key)].add(_folded(item.src.key))
+            index[fold_marks(item.dst.key)].add(fold_marks(item.src.key))
     return index
 
 
@@ -71,8 +71,8 @@ def missing_edges(
     return sorted(
         edge
         for edge in tree
-        if _folded(referenced_term_key(edge.src_lang, edge.src_term))
+        if fold_marks(referenced_term_key(edge.src_lang, edge.src_term))
         not in index.get(
-            _folded(referenced_term_key(edge.dst_lang, edge.dst_term)), ()
+            fold_marks(referenced_term_key(edge.dst_lang, edge.dst_term)), ()
         )
     )

@@ -6,7 +6,7 @@ import re
 from typing import TYPE_CHECKING, Any
 
 from etymyriad.config import USER_AGENT, WIKTIONARY_API_URL
-from etymyriad.crosscheck.compare import _folded
+from etymyriad.crosscheck.compare import fold_marks
 from etymyriad.languages import resolve_language
 
 if TYPE_CHECKING:
@@ -136,7 +136,7 @@ def edited_after_dump(
         reconstruction in a language the registry does not know, since
         its page title cannot be built.
     """
-    titles = {term, _folded((lang_code, term))[1]}
+    titles = {term, fold_marks((lang_code, term))[1]}
     if term.startswith("*"):
         language = resolve_language(lang_code)
         if language is None:
