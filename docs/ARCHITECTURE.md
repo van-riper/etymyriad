@@ -225,7 +225,7 @@ before any code map to `derived`. Several terms under `affix`, `blend`,
 | `influence`              | `influence`                                                                                                                               |
 
 Templates that state no ancestry, such as `cog`, `doublet`, or `unk`, sit in an
-explicit ignore list (`_IGNORED_TEMPLATES` in `normalize/_edges.py`).
+explicit ignore list (`IGNORED_TEMPLATES` in `normalize/templates.py`).
 `normalize` counts every other template name and `{{etymon}}` code it cannot map
 and logs the most used ones when the run ends, so a new relation shows up as a
 gap, never a silent drop.
@@ -342,7 +342,7 @@ then the raw code. A case-insensitive match counts only when the base subtag
 matches exactly. Every family code also registers as a `collective` language.
 
 `filter` keeps an entry when the registry resolves its language code
-(`languages/_membership.py`). A code the registry does not know falls back to
+(`languages/membership.py`). A code the registry does not know falls back to
 the part before its first `-`. Entries that still do not resolve are dropped,
 and `filter` logs how many it dropped for each code.
 Only each language's code, name, and kind reach the database. The registry's
