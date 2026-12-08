@@ -3,7 +3,7 @@
 from typing import TYPE_CHECKING
 
 from etymyriad.model import SectionClaim, Term
-from etymyriad.normalize.nodes import referenced_term
+from etymyriad.normalize.terms import referenced_term
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator

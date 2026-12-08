@@ -8,11 +8,6 @@ from typing import TYPE_CHECKING
 from etymyriad.model import EtymEdge, RelType, Term
 from etymyriad.normalize.inline import inline_relations
 from etymyriad.normalize.korean_works import KOREAN_WORK_LANGUAGES
-from etymyriad.normalize.nodes import (
-    referenced_term,
-    referenced_terms,
-    term_of_entry,
-)
 from etymyriad.normalize.terms import (
     AFFIX_HYPHEN_SIDE,
     affix_base_piece,
@@ -24,8 +19,11 @@ from etymyriad.normalize.terms import (
     has_term,
     inline_id,
     lang_and_term,
+    referenced_term,
+    referenced_terms,
     split_lang_codes,
     strip_inline_annotation,
+    term_of_entry,
 )
 
 if TYPE_CHECKING:

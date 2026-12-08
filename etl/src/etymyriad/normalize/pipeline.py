@@ -16,8 +16,8 @@ from etymyriad.normalize.edges import (
     edges_from_entry,
     unmapped_relation_names,
 )
-from etymyriad.normalize.nodes import term_of_entry
 from etymyriad.normalize.sections import section_claims
+from etymyriad.normalize.terms import term_of_entry
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator

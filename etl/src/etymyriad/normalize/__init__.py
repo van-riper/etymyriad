@@ -6,9 +6,9 @@ page. We translate those into directed `EtymEdge`s (ancestor -> the entry's own
 term).
 """
 
-from etymyriad.normalize.nodes import referenced_term_key, term_of_entry
 from etymyriad.normalize.pipeline import normalize
 from etymyriad.normalize.sections import section_claims
+from etymyriad.normalize.terms import referenced_term_key, term_of_entry
 from etymyriad.normalize.wiktextract import WiktextractEntry, field_paths
 
 __all__ = [

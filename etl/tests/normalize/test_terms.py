@@ -1,4 +1,4 @@
-"""Tests for the normalization layer's term builders."""
+"""Tests for term string cleanup and the terms built from it."""
 
 from typing import TYPE_CHECKING
 
@@ -7,7 +7,7 @@ from tests.normalize.entries import entry
 
 from etymyriad.model import Sense, Term
 from etymyriad.normalize import term_of_entry
-from etymyriad.normalize.nodes import referenced_term
+from etymyriad.normalize.terms import referenced_term
 from etymyriad.normalize.wiktextract import _section_of
 
 if TYPE_CHECKING:
