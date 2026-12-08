@@ -6,9 +6,7 @@ from functools import partial
 from typing import TYPE_CHECKING
 
 from etymyriad.model import EtymEdge, RelType, Term
-from etymyriad.normalize.inline import inline_relations
-from etymyriad.normalize.korean_works import KOREAN_WORK_LANGUAGES
-from etymyriad.normalize.terms import (
+from etymyriad.normalize.affix import (
     AFFIX_HYPHEN_SIDE,
     affix_base_piece,
     affix_dash_convention,
@@ -16,6 +14,10 @@ from etymyriad.normalize.terms import (
     affix_family_pieces,
     affix_piece_count,
     confix_dash,
+)
+from etymyriad.normalize.inline import inline_relations
+from etymyriad.normalize.korean_works import KOREAN_WORK_LANGUAGES
+from etymyriad.normalize.terms import (
     has_term,
     inline_id,
     lang_and_term,
