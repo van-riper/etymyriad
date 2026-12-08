@@ -1,7 +1,6 @@
 """Build `EtymEdge` objects from an entry's etymology templates."""
 
 import re
-from dataclasses import dataclass
 from functools import partial
 from typing import TYPE_CHECKING
 
@@ -17,6 +16,19 @@ from etymyriad.normalize.affix import (
 )
 from etymyriad.normalize.inline import inline_relations
 from etymyriad.normalize.korean_works import KOREAN_WORK_LANGUAGES
+from etymyriad.normalize.templates import (
+    ETYMON_SUB_REL_TYPES,
+    IGNORED_TEMPLATES,
+    IMPLIED_LANGUAGE_TEMPLATES,
+    PIECEWISE_REL_TYPES,
+    TEMPLATE_NAME_ALIASES,
+    TEMPLATE_RULES,
+    ImpliedLanguageTemplate,
+    TemplateContext,
+    TemplateShape,
+    etymon_groups,
+    is_stringified_copy,
+)
 from etymyriad.normalize.terms import (
     has_term,
     inline_id,
@@ -24,239 +36,17 @@ from etymyriad.normalize.terms import (
     referenced_term,
     referenced_terms,
     split_lang_codes,
-    strip_inline_annotation,
     term_of_entry,
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator, Mapping
+    from collections.abc import Callable, Iterator
 
     from etymyriad.normalize.wiktextract import (
         WiktextractEntry,
         WiktextractSense,
         WiktextractTemplate,
     )
-
-# Wiktextract template name -> our relation type.
-TEMPLATE_REL_TYPES: dict[str, RelType] = {
-    "inh": RelType.INHERITED,
-    "inherited": RelType.INHERITED,
-    "inh+": RelType.INHERITED,
-    "bor": RelType.BORROWED,
-    "borrowed": RelType.BORROWED,
-    "bor+": RelType.BORROWED,
-    "lbor": RelType.LEARNED_BORROWING,
-    "slbor": RelType.SEMI_LEARNED_BORROWING,
-    "der": RelType.DERIVED,
-    "derived": RelType.DERIVED,
-    "root": RelType.ROOT,
-    "af": RelType.AFFIX,
-    "affix": RelType.AFFIX,
-    "prefix": RelType.AFFIX,
-    "suffix": RelType.AFFIX,
-    "suf": RelType.AFFIX,
-    "infix": RelType.AFFIX,
-    "com": RelType.COMPOUND,
-    "compound": RelType.COMPOUND,
-    "cal": RelType.CALQUE,
-    "calque": RelType.CALQUE,
-    "m": RelType.MENTION,
-    "mention": RelType.MENTION,
-    "m+": RelType.MENTION,
-    "surf": RelType.SURFACE_ANALYSIS,
-    "uder": RelType.DERIVED,
-    "der+": RelType.DERIVED,
-    "der-lite": RelType.DERIVED,
-    "inh-lite": RelType.INHERITED,
-    "ubor": RelType.BORROWED,
-    "obor": RelType.BORROWED,
-    "learned borrowing": RelType.LEARNED_BORROWING,
-    "clq": RelType.CALQUE,
-    "pcal": RelType.CALQUE,
-    "partial calque": RelType.CALQUE,
-    "sl": RelType.SEMANTIC_LOAN,
-    "semantic loan": RelType.SEMANTIC_LOAN,
-    "translit": RelType.TRANSLITERATION,
-    "transliteration": RelType.TRANSLITERATION,
-    "blend": RelType.BLEND,
-    "univerbation": RelType.UNIVERBATION,
-    "confix": RelType.AFFIX,
-    "abor": RelType.BORROWED,
-    "unadapted borrowing": RelType.BORROWED,
-    "psm": RelType.BORROWED,
-    "pclq": RelType.CALQUE,
-    "pseudo-loan": RelType.DERIVED,
-    "sa-com": RelType.COMPOUND,
-    "sa-af": RelType.AFFIX,
-    "contraction": RelType.SHORTENING,
-}
-
-
-@dataclass(frozen=True, slots=True)
-class _TemplateContext:
-    """Citation shared by every edge a single template call produces."""
-
-    dst: Term
-    anchor: str
-
-
-# Directional templates: args["1"] is the entry's own language, args["2"] is
-# the ancestor's language. args["3"] is the page Wiktionary links to, and
-# args["4"] only the text it shows (e.g. "mare, maris" for "mare"), so it
-# names the ancestor only when args["3"] is empty.
-_DIRECTIONAL_TEMPLATES = frozenset({
-    "inh",
-    "inherited",
-    "inh+",
-    "bor",
-    "borrowed",
-    "bor+",
-    "lbor",
-    "slbor",
-    "der",
-    "derived",
-    "cal",
-    "calque",
-    "uder",
-    "der+",
-    "der-lite",
-    "inh-lite",
-    "ubor",
-    "obor",
-    "learned borrowing",
-    "clq",
-    "pcal",
-    "partial calque",
-    "sl",
-    "semantic loan",
-    "translit",
-    "transliteration",
-    "abor",
-    "unadapted borrowing",
-    "psm",
-    "pclq",
-    "pseudo-loan",
-})
-
-# {{etymon}} (and its older alias {{ety}}) encode their relations as a
-# sequence of positional args: a ":code" (e.g. ":inh", ":der<unc>") applies
-# to every term after it until the next ":code". Terms before any code are
-# in the entry's own language and assert only a generic "derived from".
-# Several codes are spelled-out forms or aliases of one relation.
-_ETYMON_SUB_REL_TYPES: dict[str, RelType] = {
-    "inh": RelType.INHERITED,
-    "bor": RelType.BORROWED,
-    "ubor": RelType.BORROWED,
-    "obor": RelType.BORROWED,
-    "lbor": RelType.LEARNED_BORROWING,
-    "slbor": RelType.SEMI_LEARNED_BORROWING,
-    "der": RelType.DERIVED,
-    "derived": RelType.DERIVED,
-    "from": RelType.DERIVED,
-    "vrd": RelType.DERIVED,
-    "uder": RelType.DERIVED,
-    "deverbal": RelType.DERIVED,
-    "denominal": RelType.DERIVED,
-    "denom": RelType.DERIVED,
-    "nom": RelType.DERIVED,
-    "nominalization": RelType.DERIVED,
-    "root": RelType.ROOT,
-    "af": RelType.AFFIX,
-    "affix": RelType.AFFIX,
-    "sa-af": RelType.AFFIX,
-    "vrd-af": RelType.AFFIX,
-    "afeq": RelType.SURFACE_ANALYSIS,
-    "calque": RelType.CALQUE,
-    "cal": RelType.CALQUE,
-    "clq": RelType.CALQUE,
-    "pcal": RelType.CALQUE,
-    "partial calque": RelType.CALQUE,
-    "blend": RelType.BLEND,
-    "univ": RelType.UNIVERBATION,
-    "univerbation": RelType.UNIVERBATION,
-    "clip": RelType.SHORTENING,
-    "clipping": RelType.SHORTENING,
-    "bf": RelType.SHORTENING,
-    "back-formation": RelType.SHORTENING,
-    "ellipsis": RelType.SHORTENING,
-    "ellip": RelType.SHORTENING,
-    "abbr": RelType.SHORTENING,
-    "abbrev": RelType.SHORTENING,
-    "abbreviation": RelType.SHORTENING,
-    "acro": RelType.SHORTENING,
-    "init": RelType.SHORTENING,
-    "sylabbr": RelType.SHORTENING,
-    "apheretic": RelType.SHORTENING,
-    "redup": RelType.REDUPLICATION,
-    "reduplication": RelType.REDUPLICATION,
-    "metathesis": RelType.METATHESIS,
-    "translit": RelType.TRANSLITERATION,
-    "transliteration": RelType.TRANSLITERATION,
-    "sl": RelType.SEMANTIC_LOAN,
-    "semantic loan": RelType.SEMANTIC_LOAN,
-    "influence": RelType.INFLUENCE,
-    "psm": RelType.BORROWED,
-}
-
-# Relations whose several terms are ordered pieces of one word. Several
-# terms under any other relation are alternative or joint sources.
-_PIECEWISE_REL_TYPES = frozenset({
-    RelType.AFFIX,
-    RelType.BLEND,
-    RelType.UNIVERBATION,
-    RelType.SURFACE_ANALYSIS,
-})
-
-# Same-language, multi-morpheme templates: args["1"] is shared by every
-# morpheme (no per-piece ancestor language), and each morpheme lives at a
-# consecutive position starting at args["2"]. "altN" (1-based per morpheme)
-# overrides the Nth positional term when both are given, the same way the
-# directional family's args["4"] overrides args["3"]. {{surf}} (surface
-# analysis) shares this exact shape: editors write its own dashes too
-# (e.g. "homo-"), so like {{affix}}/{{com}}/{{compound}} it needs no
-# hyphen-side override below.
-_AFFIX_FAMILY_TEMPLATES = frozenset({
-    "af",
-    "affix",
-    "prefix",
-    "suffix",
-    "suf",
-    "infix",
-    "com",
-    "compound",
-    "surf",
-    "blend",
-    "univerbation",
-    "confix",
-    "sa-com",
-    "sa-af",
-    "contraction",
-})
-
-# Templates that share another template's argument shape and dash
-# convention. The anchor still names the template the page uses.
-_TEMPLATE_NAME_ALIASES: dict[str, str] = {
-    "pre": "prefix",
-    "com+": "com",
-    "compound+": "compound",
-    "surface analysis": "surf",
-    "univ": "univerbation",
-    "back-form": "back-formation",
-    "backform": "back-formation",
-    "backformation": "back-formation",
-    "clip": "clipping",
-    "nom": "nominalization",
-    "m-lite": "m",
-    "con": "confix",
-    "ja-com": "ja-compound",
-    "ko-etym-Sino": "ko-etym-sino",
-}
-
-# {{m}}/{{mention}}/{{m+}} cite a same-page mention rather than a structural
-# derivation: args["1"] is the mentioned term's own language, args["2"] its
-# term, with args["3"] (when present) overriding it the same way "altN"
-# overrides a base term elsewhere.
-_MENTION_TEMPLATES = frozenset({"m", "mention", "m+"})
 
 # The sense tag Wiktextract gives a "hanja form of" sense.
 _HANJA_TAG = "hanja"
@@ -277,51 +67,6 @@ _ALT_FORM_BLOCKED_TAGS = frozenset({
     "ellipsis",
     "contraction",
 })
-
-# Templates naming one source word: args["1"] is the source's language,
-# args["2"] its term, e.g. {{clipping|en|ponder}} on "pond".
-_SINGLE_SOURCE_TEMPLATES: dict[str, RelType] = {
-    "clipping": RelType.SHORTENING,
-    "back-formation": RelType.SHORTENING,
-    "bf": RelType.SHORTENING,
-    "ellipsis": RelType.SHORTENING,
-    "abbrev": RelType.SHORTENING,
-    "initialism": RelType.SHORTENING,
-    "acronym": RelType.SHORTENING,
-    "short for": RelType.SHORTENING,
-    "deverbal": RelType.DERIVED,
-    "nominalization": RelType.DERIVED,
-    "denominal verb": RelType.DERIVED,
-    "vrd": RelType.DERIVED,
-    "apheretic form": RelType.SHORTENING,
-    "sylabbr": RelType.SHORTENING,
-    "clipcomp": RelType.SHORTENING,
-    "reduplication": RelType.REDUPLICATION,
-}
-
-
-@dataclass(frozen=True, slots=True)
-class _ImpliedLanguageTemplate:
-    """A language-specific template whose source language is fixed.
-
-    Attributes:
-        lang_code: The source's language, implied by the template name.
-        term_arg: The positional argument holding the source term.
-        rel_type: The relation the template asserts.
-    """
-
-    lang_code: str
-    term_arg: str
-    rel_type: RelType
-
-
-# e.g. {{sa-root|खन्}} names a Sanskrit root, and {{hi-derform|deverb|खेलना}}
-# puts a derivation-type code before the Hindi source.
-_IMPLIED_LANGUAGE_TEMPLATES: dict[str, _ImpliedLanguageTemplate] = {
-    "sa-root": _ImpliedLanguageTemplate("sa", "1", RelType.ROOT),
-    "it-deverbal": _ImpliedLanguageTemplate("it", "1", RelType.DERIVED),
-    "hi-derform": _ImpliedLanguageTemplate("hi", "2", RelType.DERIVED),
-}
 
 # Semitic root boxes fix the roots' language, e.g. {{ar-rootbox|ش غ ل}}.
 _ROOT_BOX_LANGUAGES: dict[str, str] = {
@@ -348,179 +93,11 @@ _ROOT_CATEGORY_PREFIXES: dict[str, str] = {
 # A root with an id names it in parentheses, e.g. "वृ (cover)".
 _PARENTHESIZED_ROOT_ID = re.compile(r"(?P<root>.+) \((?P<id>[^()]+)\)")
 
-_MAPPED_TEMPLATES = (
-    {
-        "etymon",
-        "ety",
-        "root",
-        "ja-compound",
-        "ko-etym-sino",
-        "ko-etym-native",
-        "vi-etym-sino",
-    }
-    | set(_ROOT_BOX_LANGUAGES)
-    | _AFFIX_FAMILY_TEMPLATES
-    | _DIRECTIONAL_TEMPLATES
-    | _MENTION_TEMPLATES
-    | set(_SINGLE_SOURCE_TEMPLATES)
-    | set(_IMPLIED_LANGUAGE_TEMPLATES)
-    | set(_TEMPLATE_NAME_ALIASES)
-)
-
-# Templates that state no ancestor -> descendant relation: cognates and
-# doublets (siblings, not ancestors), unknown or imitative origins, the
-# people a word is named after, and formatting or reference helpers.
-_IGNORED_TEMPLATES = frozenset({
-    "cog",
-    "cognate",
-    "ncog",
-    "noncog",
-    "doublet",
-    "dbt",
-    "piecewise doublet",
-    "internationalism",
-    "intnat",
-    "unk",
-    "unknown",
-    "unc",
-    "uncertain",
-    "onomatopoeic",
-    "onomatopoeia",
-    "onom",
-    "coin",
-    "coinage",
-    "coined",
-    "named-after",
-    "named-after/list",
-    "yesno",
-    "glossary",
-    "m-g",
-    "lit",
-    "nonlemma",
-    "non-lemma",
-    "dercat",
-    "etydate",
-    "etymid",
-    "lang",
-    "lg",
-    "langname",
-    "ref",
-    "R",
-    "wp",
-    "sup",
-    "!",
-    ",",
-    "senseno",
-    "sense",
-    "taxfmt",
-    "taxlink",
-    "word",
-    "col-top",
-    "zh-l",
-    "zh-m",
-    "ja-r",
-    "str left",
-    "str index-lite/logic",
-    "str_index-lite",
-    "fa-xlit",
-    "xlit",
-    "inc-ext",
-    "q",
-    "qualifier",
-    "gloss",
-    "gl",
-    "nb...",
-    "interproject-box",
-    "participle of",
-    "circa2",
-    "C.E.",
-    "CE",
-    "egy-h",
-    "ic",
-    "or else",
-    "as-verb set",
-    "as-verb-c",
-    "hi-verb set",
-    "mr-verb set",
-    "ca-verb-obj",
-    "es-verb-obj",
-    "it-verb-obj",
-    "gentrade",
-    "lena",
-    "vern",
-    "pagename",
-    "smallcaps",
-    "commonscat",
-    "angbr",
-    "IPAfont",
-    "wikidata lexeme",
-    "PIE word",
-    "displaced",
-    "metathesis",
-    "rebracketing",
-    "from",
-    "der-lite/lang",
-    "nl",
-    "s",
-    "n-g",
-    "defdate",
-    "ltc-l",
-    "ar-root",
-    "liushu",
-    "Han compound",
-    "och-l",
-    "ja-lg",
-})
-
-
-_PARSE_NODE_REPR = re.compile(r"""^\[(?:['"]|<[A-Z]+\()""")
-
-
-def _is_stringified_copy(args: Mapping[str, str]) -> bool:
-    """Tell whether a template's args are Wiktextract's parse-node repr.
-
-    Since the 2026-10-01 dump, a call with a template nested in an
-    argument is written twice: once expanded, once with that argument as
-    a Python repr of the parse nodes. Only the expanded copy is real.
-
-    Args:
-        args: A template's arguments.
-
-    Returns:
-        True if any argument is a parse-node repr.
-    """
-    return any(_PARSE_NODE_REPR.match(value) for value in args.values())
-
-
-def _etymon_groups(args: Mapping[str, str]) -> list[tuple[str, list[str]]]:
-    """Split an {{etymon}} call's positional args into relation groups.
-
-    Args:
-        args: The template's raw argument mapping.
-
-    Returns:
-        Each relation code with the raw terms that follow it, in order.
-        Terms before any code fall under "from". A missing or "-" term
-        is skipped.
-    """
-    groups: list[tuple[str, list[str]]] = []
-    arg_index = 2
-    while str(arg_index) in args:
-        value = args[str(arg_index)]
-        if value.startswith(":"):
-            groups.append((strip_inline_annotation(value[1:]), []))
-        elif has_term(value):
-            if not groups:
-                groups.append(("from", []))
-            groups[-1][1].append(value)
-        arg_index += 1
-    return groups
-
 
 def _edges_from_inline_chain(
     raw_term: str,
     default_lang: str,
-    context: _TemplateContext,
+    context: TemplateContext,
 ) -> Iterator[EtymEdge]:
     """Build the edges an <ety:...> chain inside a term argument states.
 
@@ -536,10 +113,10 @@ def _edges_from_inline_chain(
         descendant.
     """
     for relation in inline_relations(raw_term, default_lang):
-        rel_type = _ETYMON_SUB_REL_TYPES.get(relation.keyword)
+        rel_type = ETYMON_SUB_REL_TYPES.get(relation.keyword)
         if rel_type is None:
             continue
-        is_piece = rel_type in _PIECEWISE_REL_TYPES
+        is_piece = rel_type in PIECEWISE_REL_TYPES
         srcs = referenced_terms(relation.src_lang, relation.src_term)
         dsts = referenced_terms(relation.dst_lang, relation.dst_term)
         for dst in dsts:
@@ -554,15 +131,12 @@ def _edges_from_inline_chain(
 
 
 def _edges_from_etymon(
-    args: dict[str, str],
-    entry_lang: str,
-    context: _TemplateContext,
+    args: dict[str, str], context: TemplateContext
 ) -> Iterator[EtymEdge]:
     """Build the edge(s) a {{etymon}} (or {{ety}}) template describes.
 
     Args:
         args: The template's raw argument mapping.
-        entry_lang: The entry's own Wiktionary language code.
         context: The descendant term and anchor shared by every edge
             this template produces.
 
@@ -572,15 +146,16 @@ def _edges_from_etymon(
         terms under a piecewise relation (e.g. ":af", ":blend") carry a
         1-based piece_order; a lone term, or one of several sources
         under any other relation, carries none. Nothing for a
-        stringified copy (see `_is_stringified_copy`).
+        stringified copy (see `is_stringified_copy`).
     """
-    if _is_stringified_copy(args):
+    entry_lang = context.dst.lang_code
+    if is_stringified_copy(args):
         return
-    for rel_code, raw_terms in _etymon_groups(args):
-        rel_type = _ETYMON_SUB_REL_TYPES.get(rel_code)
+    for rel_code, raw_terms in etymon_groups(args):
+        rel_type = ETYMON_SUB_REL_TYPES.get(rel_code)
         if rel_type is None:
             continue
-        is_pieces = len(raw_terms) > 1 and rel_type in _PIECEWISE_REL_TYPES
+        is_pieces = len(raw_terms) > 1 and rel_type in PIECEWISE_REL_TYPES
         for piece, raw_term in enumerate(raw_terms, start=1):
             ancestor_lang, term = lang_and_term(raw_term, entry_lang)
             for src in referenced_terms(ancestor_lang, term):
@@ -598,8 +173,7 @@ def _edges_from_etymon(
 def _edges_from_directional(
     args: dict[str, str],
     rel_type: RelType,
-    dst: Term,
-    anchor: str,
+    context: TemplateContext,
 ) -> Iterator[EtymEdge]:
     """Build the edge(s) a directional template (e.g. {{inh}}) asserts.
 
@@ -610,8 +184,7 @@ def _edges_from_directional(
     Args:
         args: The template's raw argument mapping.
         rel_type: The relation type the template asserts.
-        dst: The entry's own term.
-        anchor: Where on the entry the template sits.
+        context: What every edge of the call shares.
 
     Yields:
         One edge per language in args["2"] and alternant of the term.
@@ -626,9 +199,9 @@ def _edges_from_directional(
         for src in referenced_terms(lang, term):
             yield EtymEdge(
                 src=src,
-                dst=dst,
+                dst=context.dst,
                 rel_type=rel_type,
-                anchor=anchor,
+                anchor=context.anchor,
                 src_wiktionary_id=wiktionary_id,
             )
 
@@ -660,7 +233,7 @@ def _with_ltc_l_term(
 
 
 def _edges_from_root(
-    args: dict[str, str], dst: Term, anchor: str
+    args: dict[str, str], context: TemplateContext
 ) -> Iterator[EtymEdge]:
     """Build the edges a {{root}} template asserts.
 
@@ -671,8 +244,7 @@ def _edges_from_root(
 
     Args:
         args: The template's raw argument mapping.
-        dst: The entry's own term.
-        anchor: Where on the entry the template sits.
+        context: What every edge of the call shares.
 
     Yields:
         One edge per listed root.
@@ -696,23 +268,23 @@ def _edges_from_root(
         for src in referenced_terms(ancestor_lang, raw_term):
             yield EtymEdge(
                 src=src,
-                dst=dst,
+                dst=context.dst,
                 rel_type=RelType.ROOT,
-                anchor=anchor,
+                anchor=context.anchor,
                 src_wiktionary_id=wiktionary_id,
             )
         root_number += 1
 
 
 def _edges_from_mention(
-    args: dict[str, str], dst: Term, anchor: str
+    args: dict[str, str], rel_type: RelType, context: TemplateContext
 ) -> Iterator[EtymEdge]:
     """Build the edges a mention template (e.g. {{m}}) asserts.
 
     Args:
         args: The template's raw argument mapping.
-        dst: The entry's own term.
-        anchor: Where on the entry the template sits.
+        rel_type: The relation the template asserts.
+        context: What every edge of the call shares.
 
     Yields:
         One edge per alternant of the mentioned term.
@@ -723,15 +295,17 @@ def _edges_from_mention(
     raw_term = args.get("3") or args.get("2", "")
     for src in referenced_terms(lang_code, raw_term):
         yield EtymEdge(
-            src=src, dst=dst, rel_type=RelType.MENTION, anchor=anchor
+            src=src,
+            dst=context.dst,
+            rel_type=rel_type,
+            anchor=context.anchor,
         )
 
 
 def _edges_from_single_source(
     args: dict[str, str],
     rel_type: RelType,
-    dst: Term,
-    anchor: str,
+    context: TemplateContext,
 ) -> Iterator[EtymEdge]:
     """Build the edges a single-source template (e.g. {{clipping}}) asserts.
 
@@ -742,8 +316,7 @@ def _edges_from_single_source(
     Args:
         args: The template's raw argument mapping.
         rel_type: The relation type the template asserts.
-        dst: The entry's own term.
-        anchor: Where on the entry the template sits.
+        context: What every edge of the call shares.
 
     Yields:
         One edge per named source, or none if it names no term.
@@ -754,22 +327,25 @@ def _edges_from_single_source(
         return
     for raw_term in raw_terms.split(","):
         for src in referenced_terms(lang_code, raw_term.strip()):
-            yield EtymEdge(src=src, dst=dst, rel_type=rel_type, anchor=anchor)
+            yield EtymEdge(
+                src=src,
+                dst=context.dst,
+                rel_type=rel_type,
+                anchor=context.anchor,
+            )
 
 
 def _edges_from_implied_language(
-    implied: _ImpliedLanguageTemplate,
     args: dict[str, str],
-    dst: Term,
-    anchor: str,
+    implied: ImpliedLanguageTemplate,
+    context: TemplateContext,
 ) -> Iterator[EtymEdge]:
     """Build the edge a language-specific template (e.g. {{sa-root}}) asserts.
 
     Args:
-        implied: The template's fixed language, term slot, and relation.
         args: The template's raw argument mapping.
-        dst: The entry's own term.
-        anchor: Where on the entry the template sits.
+        implied: The template's fixed language, term slot, and relation.
+        context: What every edge of the call shares.
 
     Yields:
         One edge from the named source, or none if it names no term.
@@ -777,35 +353,37 @@ def _edges_from_implied_language(
     raw_term = args.get(implied.term_arg, "")
     for src in referenced_terms(implied.lang_code, raw_term):
         yield EtymEdge(
-            src=src, dst=dst, rel_type=implied.rel_type, anchor=anchor
+            src=src,
+            dst=context.dst,
+            rel_type=implied.rel_type,
+            anchor=context.anchor,
         )
 
 
 def _edges_from_affix_family(
-    name: str,
     args: dict[str, str],
-    context: _TemplateContext,
+    rel_type: RelType,
+    context: TemplateContext,
 ) -> Iterator[EtymEdge]:
     """Build the edge(s) an affix-family template (e.g. {{suffix}}) asserts.
 
     Args:
-        name: The template's name.
         args: The template's raw argument mapping.
-        context: The descendant term and anchor shared by every edge
-            this template produces.
+        rel_type: The relation the template asserts.
+        context: What every edge of the call shares.
 
     Yields:
         One edge per morpheme piece the template names. A piece's own
         "lang:" prefix (see `lang_and_term`) overrides the language
         shared by the rest of the template's pieces.
     """
+    name = context.name
     lang_code, offset = affix_family_lang_and_offset(
         name, args, context.dst.lang_code
     )
     if not lang_code:
         return
 
-    rel_type = TEMPLATE_REL_TYPES[name]
     convention = affix_dash_convention(name, args)
     side = AFFIX_HYPHEN_SIDE.get(convention)
     piece_count = affix_piece_count(args, offset)
@@ -850,7 +428,7 @@ def _ja_link_target(lemma: str, reading: str, linkto: str) -> str:
 
 
 def _edges_from_ja_compound(
-    args: dict[str, str], dst: Term, anchor: str
+    args: dict[str, str], context: TemplateContext
 ) -> Iterator[EtymEdge]:
     """Build the edges a {{ja-compound}} (or {{ja-com}}) template asserts.
 
@@ -859,8 +437,7 @@ def _edges_from_ja_compound(
 
     Args:
         args: The template's raw argument mapping.
-        dst: The entry's own term.
-        anchor: Where on the entry the template sits.
+        context: What every edge of the call shares.
 
     Yields:
         One Japanese compound edge per linked piece, carrying its
@@ -883,15 +460,15 @@ def _edges_from_ja_compound(
         for src in referenced_terms("ja", target):
             yield EtymEdge(
                 src=src,
-                dst=dst,
+                dst=context.dst,
                 rel_type=RelType.COMPOUND,
-                anchor=anchor,
+                anchor=context.anchor,
                 piece_order=piece,
             )
 
 
 def _edges_from_sino_pieces(
-    lang_code: str, args: dict[str, str], dst: Term, anchor: str
+    lang_code: str, args: dict[str, str], context: TemplateContext
 ) -> Iterator[EtymEdge]:
     """Build the edges a Sino-Korean or Sino-Vietnamese template asserts.
 
@@ -902,8 +479,7 @@ def _edges_from_sino_pieces(
     Args:
         lang_code: The language the template links its pieces in.
         args: The template's raw argument mapping.
-        dst: The entry's own term.
-        anchor: Where on the entry the template sits.
+        context: What every edge of the call shares.
 
     Yields:
         One compound edge per piece, carrying its 1-based piece order.
@@ -925,22 +501,22 @@ def _edges_from_sino_pieces(
         for src in referenced_terms(lang_code, target):
             yield EtymEdge(
                 src=src,
-                dst=dst,
+                dst=context.dst,
                 rel_type=RelType.COMPOUND,
-                anchor=anchor,
+                anchor=context.anchor,
                 piece_order=order,
             )
 
 
 def _edges_from_ko_etym_sino(
-    args: dict[str, str], dst: Term, anchor: str
+    args: dict[str, str], context: TemplateContext
 ) -> Iterator[EtymEdge]:
     """Build the edges a {{ko-etym-sino}} (or {{ko-etym-Sino}}) asserts.
 
     Yields:
         One Korean compound edge per Hanja piece.
     """
-    yield from _edges_from_sino_pieces("ko", args, dst, anchor)
+    yield from _edges_from_sino_pieces("ko", args, context)
 
 
 def _korean_attestation_language(args: dict[str, str]) -> str | None:
@@ -968,7 +544,7 @@ def _korean_attestation_language(args: dict[str, str]) -> str | None:
 
 
 def _edges_from_ko_etym_native(
-    args: dict[str, str], dst: Term, anchor: str
+    args: dict[str, str], context: TemplateContext
 ) -> Iterator[EtymEdge]:
     """Build the edge a {{ko-etym-native}} asserts.
 
@@ -986,12 +562,12 @@ def _edges_from_ko_etym_native(
     if language is None:
         return
     yield from _edges_from_directional(
-        {"2": language, "3": form}, RelType.INHERITED, dst, anchor
+        {"2": language, "3": form}, RelType.INHERITED, context
     )
 
 
 def _edges_from_vi_etym_sino(
-    args: dict[str, str], dst: Term, anchor: str
+    args: dict[str, str], context: TemplateContext
 ) -> Iterator[EtymEdge]:
     """Build the edges a {{vi-etym-sino}} template asserts.
 
@@ -1004,16 +580,19 @@ def _edges_from_vi_etym_sino(
         Vietnamese compound edge per chữ Hán piece.
     """
     if not any(args.get(mode) for mode in ("hv", "nat", "preMC")):
-        yield from _edges_from_sino_pieces("vi", args, dst, anchor)
+        yield from _edges_from_sino_pieces("vi", args, context)
         return
     for src in referenced_terms("zh", args.get("1", "")):
         yield EtymEdge(
-            src=src, dst=dst, rel_type=RelType.DERIVED, anchor=anchor
+            src=src,
+            dst=context.dst,
+            rel_type=RelType.DERIVED,
+            anchor=context.anchor,
         )
 
 
 def _edges_from_root_box(
-    lang_code: str, args: dict[str, str], dst: Term, anchor: str
+    lang_code: str, args: dict[str, str], context: TemplateContext
 ) -> Iterator[EtymEdge]:
     """Build the edges a Semitic root box asserts.
 
@@ -1024,8 +603,7 @@ def _edges_from_root_box(
     Args:
         lang_code: The roots' language, fixed by the template.
         args: The template's raw argument mapping.
-        dst: The entry's own term.
-        anchor: Where on the entry the template sits.
+        context: What every edge of the call shares.
 
     Yields:
         One root edge per listed root.
@@ -1037,9 +615,9 @@ def _edges_from_root_box(
         for src in referenced_terms(lang_code, raw_term):
             yield EtymEdge(
                 src=src,
-                dst=dst,
+                dst=context.dst,
                 rel_type=RelType.ROOT,
-                anchor=anchor,
+                anchor=context.anchor,
                 src_wiktionary_id=args.get("sense") or None,
             )
 
@@ -1292,37 +870,57 @@ def unmapped_relation_names(entry: WiktextractEntry) -> Iterator[str]:
     for template in entry.etymology_templates:
         name = template.name
         if name not in {"etymon", "ety"}:
-            if name not in _MAPPED_TEMPLATES | _IGNORED_TEMPLATES:
+            if name not in MAPPED_TEMPLATES | IGNORED_TEMPLATES:
                 yield name
             continue
         args = template.args
-        if _is_stringified_copy(args):
+        if is_stringified_copy(args):
             continue
-        codes = [code for code, _ in _etymon_groups(args)]
+        codes = [code for code, _ in etymon_groups(args)]
         for value in args.values():
             if "<ety:" in value:
                 relations = inline_relations(value, entry.lang_code)
                 codes.extend(relation.keyword for relation in relations)
         for code in codes:
-            if code not in _ETYMON_SUB_REL_TYPES:
+            if code not in ETYMON_SUB_REL_TYPES:
                 yield f"etymon:{code}"
 
 
-# Builders that need only a template's args, the entry's term and the anchor.
-_PLAIN_TEMPLATE_BUILDERS: dict[
-    str, Callable[[dict[str, str], Term, str], Iterator[EtymEdge]]
-] = {
+type _TemplateBuilder = Callable[
+    [dict[str, str], TemplateContext], Iterator[EtymEdge]
+]
+
+# Templates with a builder of their own, rather than a generic shape.
+_BUILDERS: dict[str, _TemplateBuilder] = {
+    "etymon": _edges_from_etymon,
+    "ety": _edges_from_etymon,
     "root": _edges_from_root,
     "ja-compound": _edges_from_ja_compound,
     "ko-etym-sino": _edges_from_ko_etym_sino,
     "ko-etym-native": _edges_from_ko_etym_native,
     "vi-etym-sino": _edges_from_vi_etym_sino,
-    **dict.fromkeys(_MENTION_TEMPLATES, _edges_from_mention),
     **{
         name: partial(_edges_from_root_box, lang_code)
         for name, lang_code in _ROOT_BOX_LANGUAGES.items()
     },
 }
+
+_SHAPE_BUILDERS: dict[
+    TemplateShape,
+    Callable[[dict[str, str], RelType, TemplateContext], Iterator[EtymEdge]],
+] = {
+    TemplateShape.DIRECTIONAL: _edges_from_directional,
+    TemplateShape.AFFIX_FAMILY: _edges_from_affix_family,
+    TemplateShape.MENTION: _edges_from_mention,
+    TemplateShape.SINGLE_SOURCE: _edges_from_single_source,
+}
+
+MAPPED_TEMPLATES = frozenset(
+    TEMPLATE_RULES.keys()
+    | _BUILDERS.keys()
+    | IMPLIED_LANGUAGE_TEMPLATES.keys()
+    | TEMPLATE_NAME_ALIASES.keys()
+)
 
 
 def edges_from_entry(entry: WiktextractEntry) -> Iterator[EtymEdge]:
@@ -1346,40 +944,21 @@ def edges_from_entry(entry: WiktextractEntry) -> Iterator[EtymEdge]:
         return
 
     for index, template in enumerate(entry.etymology_templates):
+        name = TEMPLATE_NAME_ALIASES.get(template.name, template.name)
         anchor = f"etymology_templates:{index}:{template.name}"
-        name = _TEMPLATE_NAME_ALIASES.get(template.name, template.name)
+        context = TemplateContext(dst, anchor, name)
         args = template.args
-
-        if name in {"etymon", "ety"}:
-            context = _TemplateContext(dst, anchor)
-            yield from _edges_from_etymon(args, dst.lang_code, context)
-            continue
-
-        if name in _AFFIX_FAMILY_TEMPLATES:
-            context = _TemplateContext(dst, anchor)
-            yield from _edges_from_affix_family(name, args, context)
-            continue
-
-        if name in _PLAIN_TEMPLATE_BUILDERS:
-            yield from _PLAIN_TEMPLATE_BUILDERS[name](args, dst, anchor)
-            continue
-
-        if name in _SINGLE_SOURCE_TEMPLATES:
-            rel_type = _SINGLE_SOURCE_TEMPLATES[name]
-            yield from _edges_from_single_source(args, rel_type, dst, anchor)
-            continue
-
-        if name in _IMPLIED_LANGUAGE_TEMPLATES:
-            implied = _IMPLIED_LANGUAGE_TEMPLATES[name]
-            yield from _edges_from_implied_language(implied, args, dst, anchor)
-            continue
-
-        if name not in _DIRECTIONAL_TEMPLATES:
-            continue
-        rel_type = TEMPLATE_REL_TYPES[name]
-        following = entry.etymology_templates[index + 1 :]
-        args = _with_ltc_l_term(args, following)
-        yield from _edges_from_directional(args, rel_type, dst, anchor)
+        if name in _BUILDERS:
+            yield from _BUILDERS[name](args, context)
+        elif name in IMPLIED_LANGUAGE_TEMPLATES:
+            implied = IMPLIED_LANGUAGE_TEMPLATES[name]
+            yield from _edges_from_implied_language(args, implied, context)
+        elif (rule := TEMPLATE_RULES.get(name)) is not None:
+            if rule.shape is TemplateShape.DIRECTIONAL:
+                following = entry.etymology_templates[index + 1 :]
+                args = _with_ltc_l_term(args, following)
+            builder = _SHAPE_BUILDERS[rule.shape]
+            yield from builder(args, rule.rel_type, context)
 
     yield from _edges_from_root_categories(entry, dst)
     yield from _edges_from_form_of(entry, dst)

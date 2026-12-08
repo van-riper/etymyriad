@@ -8,7 +8,8 @@ from tests.normalize.entries import entry, template
 
 from etymyriad.model import EtymEdge, RelType, SectionClaim, Term
 from etymyriad.normalize import normalize
-from etymyriad.normalize.edges import _IGNORED_TEMPLATES, _MAPPED_TEMPLATES
+from etymyriad.normalize.edges import MAPPED_TEMPLATES
+from etymyriad.normalize.templates import IGNORED_TEMPLATES
 
 if TYPE_CHECKING:
     from etymyriad.model import GraphItem
@@ -357,7 +358,7 @@ def test_normalize_does_not_log_an_ignored_template(
 
 def test_ignored_templates_overlap_no_mapped_template() -> None:
     """A template is either mapped or ignored, never both."""
-    assert not _MAPPED_TEMPLATES & _IGNORED_TEMPLATES
+    assert not MAPPED_TEMPLATES & IGNORED_TEMPLATES
 
 
 def _soft_redirect(word: str, target: str) -> WiktextractEntry:
