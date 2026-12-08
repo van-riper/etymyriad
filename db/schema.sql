@@ -97,7 +97,9 @@ CREATE TABLE edge (
     src_variety_id SMALLINT  REFERENCES variety (id),
     anchor         TEXT      NOT NULL,  -- e.g. 'etymology_templates:0:af'
     -- The page stating the edge: the dst's, or the src's when true (a
-    -- Hanja page names its Hangul word).
+    -- Hanja page names its Hangul word, and a zh character's Compounds
+    -- list names the words written with it). Hanja rule copy; see
+    -- etl/src/etymyriad/normalize/scripts/cjk.py for the others.
     anchor_on_src  BOOLEAN   NOT NULL DEFAULT FALSE,
     piece_order    SMALLINT,            -- 1-based morpheme position
     CONSTRAINT edge_pkey PRIMARY KEY

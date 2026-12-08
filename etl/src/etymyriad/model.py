@@ -108,8 +108,10 @@ class EtymEdge:
         rel_type: The relation type.
         anchor: Where on the citing page the relation is stated, e.g.
             "etymology_templates:0:af" or "senses:2:form_of". Never empty.
-        anchor_on_src: True when the src page states the relation, as a
-            Hanja page names its Hangul word; the dst page otherwise.
+        anchor_on_src: True when the src page states the relation, not
+            the dst page: a Hanja page names the Hangul word it spells,
+            and a zh character's Compounds list names the words written
+            with it.
         piece_order: The 1-based morpheme position, or None.
         src_wiktionary_id: The id the template gives the ancestor
             (`id=`, `idN=`, or `<id:...>`), which names one etymology or

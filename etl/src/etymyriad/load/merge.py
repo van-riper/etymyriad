@@ -207,6 +207,7 @@ _UNDECLARED_IDS_SQL = """
 # ancestor from one dst section share a stated section when every
 # stated one agrees: an {{etymon}} and an {{inh}} in one section name
 # the same ancestor, and only one of them may carry the id.
+# Hanja rule copy; see normalize/scripts/cjk.py for the others.
 # A Hanja page names only its Hangul headword, so the Hangul section
 # declaring the Hanja as its id ({{etymid|ko|一}}) gives the dst_section,
 # else the syllable section glossing it as one of its readings.

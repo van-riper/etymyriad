@@ -3,9 +3,11 @@
 from operator import attrgetter
 from typing import TYPE_CHECKING, Any
 
+import psycopg
 import pytest
 from tests.normalize.entries import entry, form_sense, template
 
+from etymyriad.load import load_edges
 from etymyriad.model import EtymEdge, RelType, SectionClaim, Term
 from etymyriad.normalize import normalize, section_claims
 from etymyriad.normalize.edges import edges_from_entry
@@ -610,3 +612,33 @@ def test_compounds_list_skips_a_word_that_is_a_form_of_the_character() -> None:
     ]
 
     assert rel_types == [RelType.INFLECTION]
+
+
+def test_a_hanja_link_loads_onto_the_syllable_section_reading_it(
+    db_url: str,
+) -> None:
+    """The Hanja rule's builder, readings, merge joins, and column agree."""
+    hanja = entry(
+        "一", "ko", pos="character", senses=[form_sense("일", "hanja")]
+    )
+    word = entry("일", "ko", pos="noun", etymology_number="1")
+    syllable = entry(
+        "일",
+        "ko",
+        pos="syllable",
+        etymology_number="2",
+        senses=[{"glosses": ["More information", "一: one"]}],
+    )
+
+    load_edges(
+        db_url, normalize([hanja, word, syllable]), dump_date="2026-09-02"
+    )
+
+    with psycopg.connect(db_url) as connection:
+        rows = connection.execute(
+            "SELECT src.headword, dst.headword, e.rel_type::text,"
+            " e.dst_section, e.anchor, e.anchor_on_src FROM edge AS e"
+            " JOIN term AS src ON src.id = e.src_term_id"
+            " JOIN term AS dst ON dst.id = e.dst_term_id"
+        ).fetchall()
+    assert rows == [("一", "일", "alt_form", 2, "senses:0:form_of", True)]

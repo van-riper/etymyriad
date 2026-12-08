@@ -262,6 +262,7 @@ def edges_from_vi_etym_sino(
         )
 
 
+# Hanja rule copy; the others: hanja_readings, load/merge.py, anchor_on_src.
 def edges_from_hanja_form_of(
     entry: WiktextractEntry, src: Term
 ) -> Iterator[EtymEdge]:
@@ -327,6 +328,7 @@ def edges_from_compounds_list(
         )
 
 
+# Hanja rule copy; see edges_from_hanja_form_of for the others.
 def hanja_readings(entry: WiktextractEntry) -> Iterator[str]:
     """Yield each Hanja a Korean syllable section glosses.
 
