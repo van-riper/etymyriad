@@ -56,6 +56,11 @@ class WiktextractSense(msgspec.Struct, omit_defaults=True):
     senseid: list[str] = []
     categories: list[str] = []
 
+    @property
+    def is_form_of(self) -> bool:
+        """Whether the sense points at a lemma rather than describing one."""
+        return "form-of" in self.tags and bool(self.form_of)
+
 
 class WiktextractTemplate(msgspec.Struct, omit_defaults=True):
     """One raw etymology_templates record, as Wiktextract emits it."""

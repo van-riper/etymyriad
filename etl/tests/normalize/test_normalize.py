@@ -145,50 +145,6 @@ def _summary(item: GraphItem) -> object:
         ),
         pytest.param(
             [
-                _form_of("реформування", "uk", "реформува́ти impf or pf"),
-                _lemma("реформувати", "uk"),
-            ],
-            [
-                ("uk", "реформування"),
-                ("uk", "реформувати"),
-                (INFLECTION, ("uk", "реформувати"), ("uk", "реформування")),
-            ],
-            id="uk-реформування-label",
-        ),
-        pytest.param(
-            [_form_of("stal", "cs", "stát pf"), _lemma("stát", "cs")],
-            [
-                ("cs", "stal"),
-                ("cs", "stát"),
-                (INFLECTION, ("cs", "stát"), ("cs", "stal")),
-            ],
-            id="cs-stal-label",
-        ),
-        pytest.param(
-            [_form_of("labben", "sv", "labb n"), _lemma("labb", "sv")],
-            [
-                ("sv", "labben"),
-                ("sv", "labb"),
-                (INFLECTION, ("sv", "labb"), ("sv", "labben")),
-            ],
-            id="sv-labben-label",
-        ),
-        pytest.param(
-            [_form_of("духу", "uk", "дух m inan"), _lemma("дух", "uk")],
-            [
-                ("uk", "духу"),
-                ("uk", "дух"),
-                (INFLECTION, ("uk", "дух"), ("uk", "духу")),
-            ],
-            id="uk-духу-label",
-        ),
-        pytest.param(
-            [_form_of("Kampfes", "de", "Kampf"), _lemma("Kam", "de")],
-            [("de", "Kampfes"), ("de", "Kam")],
-            id="de-Kampfes-pf-in-word",
-        ),
-        pytest.param(
-            [
                 entry(
                     "hemo-",
                     "en",

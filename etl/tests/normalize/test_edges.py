@@ -4,7 +4,7 @@ from operator import attrgetter
 from typing import TYPE_CHECKING, Any
 
 import pytest
-from tests.normalize.entries import entry, template
+from tests.normalize.entries import entry, form_sense, template
 
 from etymyriad.model import RelType, Term
 from etymyriad.normalize.edges import edges_from_entry
@@ -21,7 +21,6 @@ CALQUE = RelType.CALQUE
 COMPOUND = RelType.COMPOUND
 CONTAINS = RelType.CONTAINS
 DERIVED = RelType.DERIVED
-INFLECTION = RelType.INFLECTION
 INFLUENCE = RelType.INFLUENCE
 INHERITED = RelType.INHERITED
 LEARNED_BORROWING = RelType.LEARNED_BORROWING
@@ -707,111 +706,6 @@ def test_directional_links_args3_over_its_shown_text(
     assert _project(record, *fields) == expected
 
 
-def _form_sense(target: str, *tags: str) -> dict[str, object]:
-    return {"tags": ["form-of", *tags], "form_of": [{"word": target}]}
-
-
-def _alt_sense(target: str, *tags: str) -> dict[str, object]:
-    return {"tags": list(tags), "alt_of": [{"word": target}]}
-
-
-@pytest.mark.parametrize(
-    ("record", "expected"),
-    [
-        pytest.param(
-            entry("adamantem", "la", senses=[_form_sense("adamās")]),
-            [(INFLECTION, "la", "adamās", "senses:0:form_of")],
-            id="la-adamantem",
-        ),
-        pytest.param(
-            entry("-ito", "es", senses=[_form_sense("diminutive suffix")]),
-            [],
-            id="form-of-a-phrase",
-        ),
-        pytest.param(
-            entry(
-                "pyr-",
-                "en",
-                senses=[_alt_sense("pyro-", "alt-of", "alternative")],
-            ),
-            [(ALT_FORM, "en", "pyro-", "senses:0:alt_of")],
-            id="en-pyr-",
-        ),
-        pytest.param(
-            entry(
-                "hemo-",
-                "en",
-                senses=[_alt_sense("haemo-", "US", "alt-of", "standard")],
-            ),
-            [(ALT_FORM, "en", "haemo-", "senses:0:alt_of")],
-            id="en-hemo-",
-        ),
-        pytest.param(
-            entry("pyr-", "en", senses=[_alt_sense("pyro-", "alternative")]),
-            [],
-            id="alt-of-without-its-tag",
-        ),
-        pytest.param(
-            entry(
-                "TTYL", "en", senses=[_alt_sense("ttyl", "alt-of", "acronym")]
-            ),
-            [],
-            id="alt-of-blocked-acronym",
-        ),
-        pytest.param(
-            entry(
-                "TTYL",
-                "en",
-                senses=[_alt_sense("ttyl", "alt-of", "romanization")],
-            ),
-            [],
-            id="alt-of-blocked-romanization",
-        ),
-        pytest.param(
-            entry(
-                "ttyl",
-                "en",
-                senses=[
-                    _alt_sense("talk to you later", "alt-of", "alternative")
-                ],
-            ),
-            [],
-            id="alt-of-a-phrase",
-        ),
-        pytest.param(
-            entry(
-                "baked",
-                "en",
-                template("inh", "en", "gem-pro", "*bakan"),
-                senses=[_form_sense("bake")],
-            ),
-            [(INFLECTION, "en", "bake", "senses:0:form_of")],
-            id="en-baked",
-        ),
-        pytest.param(
-            entry(
-                "avvertito",
-                "it",
-                template("der", "it", "la", "", "advertere"),
-                senses=[{"glosses": ["warned"]}, _form_sense("avvertire")],
-            ),
-            [
-                (DERIVED, "la", "advertere", "etymology_templates:0:der"),
-                (INFLECTION, "it", "avvertire", "senses:1:form_of"),
-            ],
-            id="it-avvertito",
-        ),
-    ],
-)
-def test_form_and_alt_senses_link_their_target(
-    record: WiktextractEntry, expected: list[tuple[RelType, str, str, str]]
-) -> None:
-    """A page of only form-of senses drops its own etymology templates."""
-    fields = ("rel_type", "src.lang_code", "src.headword", "anchor")
-    assert _project(record, *fields) == expected
-    assert set(_project(record, "dst.headword")) <= {record.word}
-
-
 def _hanja_entry(target: str) -> WiktextractEntry:
     return entry(
         "一",
@@ -821,7 +715,7 @@ def _hanja_entry(target: str) -> WiktextractEntry:
         senses=[
             {
                 "glosses": ["hanja form of 일 (“one”)"],
-                **_form_sense(target, "hanja"),
+                **form_sense(target, "hanja"),
             }
         ],
     )

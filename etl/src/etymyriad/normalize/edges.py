@@ -14,6 +14,12 @@ from etymyriad.normalize.affix import (
     affix_piece_count,
     confix_dash,
 )
+from etymyriad.normalize.forms import (
+    HANJA_TAG,
+    edges_from_alt_of,
+    edges_from_form_of,
+    is_entirely_form_of,
+)
 from etymyriad.normalize.inline import inline_relations
 from etymyriad.normalize.korean_works import KOREAN_WORK_LANGUAGES
 from etymyriad.normalize.templates import (
@@ -44,29 +50,14 @@ if TYPE_CHECKING:
 
     from etymyriad.normalize.wiktextract import (
         WiktextractEntry,
-        WiktextractSense,
         WiktextractTemplate,
     )
 
-# The sense tag Wiktextract gives a "hanja form of" sense.
-_HANJA_TAG = "hanja"
 
 # The one language whose characters' Derived terms lists are Compounds
 # lists, each item a word written with the character.
 COMPOUNDS_LIST_LANGUAGE = "zh"
 
-# Sense tags marking an alt_of record that names a shortened, symbolic or
-# transliterated form rather than a spelling variant of the same word.
-_ALT_FORM_BLOCKED_TAGS = frozenset({
-    "abbreviation",
-    "initialism",
-    "acronym",
-    "romanization",
-    "symbol",
-    "clipping",
-    "ellipsis",
-    "contraction",
-})
 
 # Semitic root boxes fix the roots' language, e.g. {{ar-rootbox|ش غ ل}}.
 _ROOT_BOX_LANGUAGES: dict[str, str] = {
@@ -669,51 +660,6 @@ def _edges_from_root_categories(
             )
 
 
-_GENDER_LABEL = r"(?:m|f|n|c|pf|impf|pl|du|anim|inan|pers|npers)"
-# A g= label as rendered after the lemma: "m", "m inan", "impf or pf",
-# "m or f by sense".
-_TRAILING_GENDER_LABELS = re.compile(
-    rf"(?: {_GENDER_LABEL})+(?: or(?: {_GENDER_LABEL})+)*(?: by sense)?$"
-)
-
-
-def _edges_from_form_of(
-    entry: WiktextractEntry, dst: Term
-) -> Iterator[EtymEdge]:
-    """Yield an inflection candidate for each form-of sense.
-
-    Real record: la "adamantem" (accusative of "adamās") carries no
-    etymology_templates at all; its only signal is a form-of sense.
-    normalize() drops a candidate whose lemma has no page, not here;
-    this yields unconditionally per sense. Wiktextract appends the
-    template's gender or aspect label to the lemma (uk "реформува́ти
-    impf or pf"), so that label is trimmed first.
-
-    Args:
-        entry: A decoded Wiktextract entry.
-        dst: The entry's own term (the form side).
-
-    Yields:
-        One inflection edge per form-of sense naming a real headword
-        (a multi-word form_of target, e.g. "diminutive suffix", is
-        skipped as junk rather than a lemma).
-    """
-    for index, sense in enumerate(entry.senses):
-        if not _is_inflection_sense(sense):
-            continue
-        term = _TRAILING_GENDER_LABELS.sub("", sense.form_of[0].word)
-        if not has_term(term) or any(char.isspace() for char in term):
-            continue
-        src = referenced_term(dst.lang_code, term)
-        anchor = f"senses:{index}:form_of"
-        yield EtymEdge(
-            src=src,
-            dst=dst,
-            rel_type=RelType.INFLECTION,
-            anchor=anchor,
-        )
-
-
 def _edges_from_hanja_form_of(
     entry: WiktextractEntry, src: Term
 ) -> Iterator[EtymEdge]:
@@ -732,7 +678,7 @@ def _edges_from_hanja_form_of(
         One alt_form edge per Hangul reading each Hanja sense names.
     """
     for index, sense in enumerate(entry.senses):
-        if not _is_form_of_sense(sense) or _HANJA_TAG not in sense.tags:
+        if not sense.is_form_of or HANJA_TAG not in sense.tags:
             continue
         for reading in sense.form_of[0].word.split("/"):
             if not has_term(reading) or any(char.isspace() for char in reading):
@@ -777,84 +723,6 @@ def _edges_from_compounds_list(
             anchor=f"derived:{index}",
             anchor_on_src=True,
         )
-
-
-def _edges_from_alt_of(
-    entry: WiktextractEntry, dst: Term
-) -> Iterator[EtymEdge]:
-    """Yield an alternative-form edge for each spelling-variant sense.
-
-    Real record: en "pyr-", "Alternative form of pyro-". A sense with a
-    blocked tag (e.g. an abbreviation) names a different word, not a
-    spelling of this one, and is skipped.
-
-    Args:
-        entry: A decoded Wiktextract entry.
-        dst: The entry's own term (the variant side).
-
-    Yields:
-        One alt_form edge per qualifying sense naming a real headword.
-    """
-    for index, sense in enumerate(entry.senses):
-        if "alt-of" not in sense.tags or not sense.alt_of:
-            continue
-        if _ALT_FORM_BLOCKED_TAGS.intersection(sense.tags):
-            continue
-        term = sense.alt_of[0].word
-        if not has_term(term) or any(char.isspace() for char in term):
-            continue
-        yield EtymEdge(
-            src=referenced_term(dst.lang_code, term),
-            dst=dst,
-            rel_type=RelType.ALT_FORM,
-            anchor=f"senses:{index}:alt_of",
-        )
-
-
-def _is_form_of_sense(sense: WiktextractSense) -> bool:
-    """True if a sense points at a lemma rather than describing one.
-
-    Args:
-        sense: One entry sense.
-
-    Returns:
-        True only when the sense is tagged form-of and names a target.
-    """
-    return "form-of" in sense.tags and bool(sense.form_of)
-
-
-def _is_inflection_sense(sense: WiktextractSense) -> bool:
-    """True if a sense points at its lemma, not at a script form.
-
-    A Hanja sense ("hanja form of 일") names the same word written in
-    Hangul, so its page's own templates still describe the Hanja.
-
-    Args:
-        sense: One entry sense.
-
-    Returns:
-        True only for a form-of sense not tagged hanja.
-    """
-    return _is_form_of_sense(sense) and _HANJA_TAG not in sense.tags
-
-
-def _is_entirely_form_of(senses: list[WiktextractSense]) -> bool:
-    """True if a page has no sense of its own, only forms of another.
-
-    Some non-lemma pages (e.g. en "book" etymology 3, "simple past of
-    bake") carry etymology_templates copied from their lemma's own
-    page, describing the lemma's ancestry rather than this form's. A
-    page like this gets its ancestry from the inflection edge to its
-    lemma instead, never from its own templates.
-
-    Args:
-        senses: The entry's senses.
-
-    Returns:
-        True only when senses is non-empty and every sense is a form-of
-        sense pointing at its lemma.
-    """
-    return bool(senses) and all(_is_inflection_sense(s) for s in senses)
 
 
 def unmapped_relation_names(entry: WiktextractEntry) -> Iterator[str]:
@@ -939,8 +807,8 @@ def edges_from_entry(entry: WiktextractEntry) -> Iterator[EtymEdge]:
         edges, only the inflection edge(s) to its lemma.
     """
     dst = term_of_entry(entry)
-    if _is_entirely_form_of(entry.senses):
-        yield from _edges_from_form_of(entry, dst)
+    if is_entirely_form_of(entry.senses):
+        yield from edges_from_form_of(entry, dst)
         return
 
     for index, template in enumerate(entry.etymology_templates):
@@ -961,7 +829,7 @@ def edges_from_entry(entry: WiktextractEntry) -> Iterator[EtymEdge]:
             yield from builder(args, rule.rel_type, context)
 
     yield from _edges_from_root_categories(entry, dst)
-    yield from _edges_from_form_of(entry, dst)
+    yield from edges_from_form_of(entry, dst)
     yield from _edges_from_hanja_form_of(entry, dst)
-    yield from _edges_from_alt_of(entry, dst)
+    yield from edges_from_alt_of(entry, dst)
     yield from _edges_from_compounds_list(entry, dst)

@@ -44,3 +44,21 @@ def entry(
         **fields,
     }
     return msgspec.convert(raw, WiktextractEntry)
+
+
+def form_sense(target: str, *tags: str) -> dict[str, object]:
+    """Build a sense that is a form of `target`.
+
+    Returns:
+        The raw sense, tagged form-of plus any extra tags.
+    """
+    return {"tags": ["form-of", *tags], "form_of": [{"word": target}]}
+
+
+def alt_sense(target: str, *tags: str) -> dict[str, object]:
+    """Build a sense naming `target` as its alt_of record.
+
+    Returns:
+        The raw sense, carrying only the given tags.
+    """
+    return {"tags": list(tags), "alt_of": [{"word": target}]}
