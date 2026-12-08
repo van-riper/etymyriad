@@ -38,13 +38,16 @@ from etymyriad.model import EtymEdge
 from etymyriad.normalize import field_paths, normalize
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Iterator
+    from collections.abc import Callable, Iterable, Iterator
 
     from etymyriad.model import GraphItem, RelType
 
 
 _log = logging.getLogger(__name__)
 
+_NO_EDGE_FILE = (
+    "no edge file in data/: run `etymyriad normalize`, or pass --edges"
+)
 _LOG_FORMAT = "%(asctime)s %(levelname)s %(message)s"
 _LOG_DATE_FORMAT = "%Y-%m-%d %H:%M:%S"
 
@@ -58,6 +61,46 @@ def _fmt(count: int) -> str:
     return f"{count:,}"
 
 
+def _usage_error(message: str) -> int:
+    print(message, file=sys.stderr)
+    return 2
+
+
+def _missing_fields_error(dump: Path) -> str | None:
+    return datafiles.missing_fields_error(dump, field_paths())
+
+
+def _check_usage(args: argparse.Namespace) -> str | None:
+    """Check that the dump a command reads exists and kept every field.
+
+    Returns:
+        A message saying what is missing and how to supply it, or None
+        when the command can run.
+    """
+    if args.command == "filter":
+        return _missing_fields_error(Path(args.input))
+    needs_dump = {"parse", "normalize", "crosscheck"}
+    if args.command in needs_dump and not datafiles.data_path().is_file():
+        return "no filtered dump in data/: run `etymyriad filter`"
+    if args.command in needs_dump - {"parse"}:
+        return _missing_fields_error(datafiles.data_path())
+    return None
+
+
+def _edges_to_read(args: argparse.Namespace) -> Path | None:
+    return args.edges or datafiles.current_edge_file()
+
+
+def _edges_to_write(args: argparse.Namespace) -> Path:
+    return args.edges or datafiles.edges_path()
+
+
+def _cited_dump_date() -> str:
+    dump_date = datafiles.cited_dump_date()
+    _log.info("citing the enwiktionary dump dated %s", dump_date)
+    return dump_date
+
+
 def _tally_rel_types(
     edges: Iterable[GraphItem], counts: Counter[RelType]
 ) -> Iterator[GraphItem]:
@@ -67,29 +110,171 @@ def _tally_rel_types(
         yield item
 
 
-def _print_load_total(loaded: int, counts: Counter[RelType]) -> None:
-    print(f"loaded {_fmt(loaded)} edges from {_fmt(counts.total())} staged")
-
-
 def _print_rel_type_breakdown(counts: Counter[RelType]) -> None:
     for rel_type, count in counts.most_common():
         print(f"  {rel_type}: {_fmt(count)}")
 
 
-def _default_edges(command: str) -> str | None:
-    """Pick the edge file a command uses when --edges is omitted.
+def _load_and_report(config: Config, edges: Path, dump_date: str) -> None:
+    _log.info("loading into %s", redact_dsn(config.database_url))
+    counts: Counter[RelType] = Counter()
+    loaded = load_edges(
+        config.database_url,
+        _tally_rel_types(read_edges(edges), counts),
+        dump_date=dump_date,
+    )
+    print(f"loaded {_fmt(loaded)} edges from {_fmt(counts.total())} staged")
+    _print_rel_type_breakdown(counts)
 
-    `normalize` and `all` write the default edge file, so they take it
-    whether or not it exists. `load` and `crosscheck` take it only when
-    it is current.
+
+def _parse() -> int:
+    count = sum(1 for _ in stream_entries(datafiles.data_path()))
+    print(f"parsed {_fmt(count)} entries")
+    return 0
+
+
+def _fetch_dump() -> int:
+    with httpx.Client(timeout=HTTP_TIMEOUT_SECONDS) as client:
+        print(ensure_raw_dump(client))
+    return 0
+
+
+def _filter(args: argparse.Namespace) -> int:
+    written = filter_dump(args.input)
+    print(f"filtered {_fmt(written)} entries -> {datafiles.data_path()}")
+    return 0
+
+
+def _sync_languages(args: argparse.Namespace) -> int:
+    with httpx.Client(
+        headers={"User-Agent": USER_AGENT},
+        timeout=HTTP_TIMEOUT_SECONDS,
+    ) as client:
+        snapshot = sync_snapshot(Path(args.output), client)
+    print(
+        f"synced {_fmt(len(snapshot['languages']))} languages, "
+        f"{_fmt(len(snapshot['families']))} families, "
+        f"{_fmt(len(snapshot['varieties']))} varieties -> {args.output}"
+    )
+    return 0
+
+
+def _normalize(args: argparse.Namespace) -> int:
+    edges = _edges_to_write(args)
+    counts: Counter[RelType] = Counter()
+    normalized = normalize(stream_entries(datafiles.data_path()))
+    written = write_edges(edges, _tally_rel_types(normalized, counts))
+    print(f"normalized {_fmt(written)} edges -> {edges}")
+    _print_rel_type_breakdown(counts)
+    return 0
+
+
+def _load(args: argparse.Namespace, config: Config) -> int:
+    edges = _edges_to_read(args)
+    if edges is None:
+        return _usage_error(_NO_EDGE_FILE)
+    _load_and_report(config, edges, _cited_dump_date())
+    return 0
+
+
+def _crosscheck(args: argparse.Namespace) -> int:
+    edges = _edges_to_read(args)
+    if edges is None:
+        return _usage_error(_NO_EDGE_FILE)
+    dump_date = _cited_dump_date()
+    index = graph_index(read_edges(edges))
+    headwords, empty_lang_codes = sample_headwords(
+        tree_headwords(stream_entries(datafiles.data_path())),
+        args.lang or [],
+        args.limit,
+    )
+    for lang_code in empty_lang_codes:
+        print(f"{lang_code}: no trees in the dump")
+    checked = edge_count = missing_count = 0
+    with httpx.Client(timeout=HTTP_TIMEOUT_SECONDS) as client:
+        for check in check_trees(client, headwords, index, dump_date):
+            for edge, edited in check.misses:
+                marker = " [page edited after dump]" if edited else ""
+                print(
+                    f"{check.headword} ({check.lang_code}): "
+                    f"{edge.src_lang}:{edge.src_term} -> "
+                    f"{edge.dst_lang}:{edge.dst_term} ({edge.keyword})"
+                    f"{marker}"
+                )
+            checked += 1
+            edge_count += check.edge_count
+            missing_count += len(check.misses)
+    print(
+        f"checked {_fmt(checked)} trees: {_fmt(edge_count)} edges, "
+        f"{_fmt(missing_count)} missing"
+    )
+    return 0
+
+
+def _run_all(args: argparse.Namespace, config: Config) -> int:
+    """Run `all`: fetch and filter the dump, normalize it, and load it.
 
     Returns:
-        The path, or None when there is no edge file to read.
+        A process exit code (0 on success).
     """
-    if command in {"normalize", "all"}:
-        return str(datafiles.edges_path())
-    edges = datafiles.current_edge_file()
-    return None if edges is None else str(edges)
+    edges = _edges_to_write(args)
+    with httpx.Client(timeout=HTTP_TIMEOUT_SECONDS) as client:
+        dump = ensure_filtered_dump(client)
+    dump_date = _cited_dump_date()
+    fields_error = _missing_fields_error(dump)
+    if fields_error is not None:
+        return _usage_error(fields_error)
+    if not args.force_normalize and datafiles.is_current(edges, dump):
+        _log.info("reusing edge file %s (skip normalize)", edges)
+    else:
+        _log.info("normalizing dump -> %s", edges)
+        written = write_edges(edges, normalize(stream_entries(dump)))
+        _log.info("normalized %s edges -> %s", _fmt(written), edges)
+    _load_and_report(config, edges, dump_date)
+    return 0
+
+
+def _dispatch(args: argparse.Namespace, config: Config) -> int:
+    commands: dict[str, Callable[[], int]] = {
+        "parse": _parse,
+        "fetch-dump": _fetch_dump,
+        "filter": lambda: _filter(args),
+        "sync-languages": lambda: _sync_languages(args),
+        "normalize": lambda: _normalize(args),
+        "load": lambda: _load(args, config),
+        "crosscheck": lambda: _crosscheck(args),
+        "all": lambda: _run_all(args, config),
+    }
+    return commands[args.command]()
+
+
+def _run(args: argparse.Namespace) -> int:
+    """Run the parsed command.
+
+    Returns:
+        A process exit code (0 on success).
+    """
+    config = Config.from_env()
+    usage_error = _check_usage(args)
+    if usage_error is not None:
+        return _usage_error(usage_error)
+    try:
+        return _dispatch(args, config)
+    except Exception as e:  # ruff: ignore[blind-except] - last-resort DSN-safe guard
+        _log.error("fatal: %s", redact_secrets(config.database_url, str(e)))
+        return 1
+
+
+def _open_log_file(path: Path) -> logging.FileHandler:
+    """Open the log file, creating its directory.
+
+    Returns:
+        A handler that writes the shared log format to `path`.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handler = logging.FileHandler(path, encoding="utf-8")
+    handler.setFormatter(logging.Formatter(_LOG_FORMAT, _LOG_DATE_FORMAT))
+    return handler
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -132,6 +317,7 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     normalize_parser.add_argument(
         "--edges",
+        type=Path,
         help=("Edge JSONL output path (default: data/etymyriad-edges.jsonl)."),
     )
     load_parser = subparsers.add_parser(
@@ -161,6 +347,7 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     all_parser.add_argument(
         "--edges",
+        type=Path,
         help=(
             "Edge JSONL path, reused if it is newer than the dump "
             "(default: data/etymyriad-edges.jsonl)."
@@ -169,6 +356,7 @@ def _build_parser() -> argparse.ArgumentParser:
     for edge_reader in (load_parser, crosscheck):
         edge_reader.add_argument(
             "--edges",
+            type=Path,
             help=(
                 "Edge JSONL input path (default: data/etymyriad-edges.jsonl)."
             ),
@@ -211,203 +399,6 @@ def main(argv: list[str] | None = None) -> int:
     finally:
         root_logger.removeHandler(file_handler)
         file_handler.close()
-
-
-def _open_log_file(path: Path) -> logging.FileHandler:
-    """Open the log file, creating its directory.
-
-    Returns:
-        A handler that writes the shared log format to `path`.
-    """
-    path.parent.mkdir(parents=True, exist_ok=True)
-    handler = logging.FileHandler(path, encoding="utf-8")
-    handler.setFormatter(logging.Formatter(_LOG_FORMAT, _LOG_DATE_FORMAT))
-    return handler
-
-
-def _run(args: argparse.Namespace) -> int:
-    """Run the parsed command.
-
-    Returns:
-        A process exit code (0 on success).
-    """
-    config = Config.from_env()
-    usage_error = _resolve_usage(args)
-    if usage_error is not None:
-        print(usage_error, file=sys.stderr)
-        return 2
-
-    try:
-        if args.command == "crosscheck":
-            return _crosscheck(args)
-        if args.command == "fetch-dump":
-            return _fetch_dump()
-        return _dispatch(args, config)
-    except Exception as e:  # ruff: ignore[blind-except] - last-resort DSN-safe guard
-        _log.error("fatal: %s", redact_secrets(config.database_url, str(e)))
-        return 1
-
-
-def _resolve_usage(args: argparse.Namespace) -> str | None:
-    """Check a command has what it reads, filling in a default --edges.
-
-    Returns:
-        A message saying what is missing and how to supply it, or None
-        when the command can run.
-    """
-    if args.command == "filter":
-        return _missing_fields_error(Path(args.input))
-    needs_dump = {"parse", "normalize", "crosscheck"}
-    if args.command in needs_dump and not datafiles.data_path().is_file():
-        return "no filtered dump in data/: run `etymyriad filter`"
-    if args.command in needs_dump - {"parse"}:
-        fields_error = _missing_fields_error(datafiles.data_path())
-        if fields_error is not None:
-            return fields_error
-    reads_edges = {"normalize", "load", "all", "crosscheck"}
-    if args.command in reads_edges and args.edges is None:
-        args.edges = _default_edges(args.command)
-        if args.edges is None:
-            return (
-                "no edge file in data/: run `etymyriad normalize`, "
-                "or pass --edges"
-            )
-    return None
-
-
-def _missing_fields_error(dump: Path) -> str | None:
-    return datafiles.missing_fields_error(dump, field_paths())
-
-
-def _cited_dump_date() -> str:
-    dump_date = datafiles.cited_dump_date()
-    _log.info("citing the enwiktionary dump dated %s", dump_date)
-    return dump_date
-
-
-def _fetch_dump() -> int:
-    """Run `fetch-dump`: print the path of the current raw dump.
-
-    Returns:
-        A process exit code (0 on success).
-    """
-    with httpx.Client(timeout=HTTP_TIMEOUT_SECONDS) as client:
-        print(ensure_raw_dump(client))
-    return 0
-
-
-def _crosscheck(args: argparse.Namespace) -> int:
-    dump_date = _cited_dump_date()
-    index = graph_index(read_edges(args.edges))
-    headwords, empty_lang_codes = sample_headwords(
-        tree_headwords(stream_entries(datafiles.data_path())),
-        args.lang or [],
-        args.limit,
-    )
-    for lang_code in empty_lang_codes:
-        print(f"{lang_code}: no trees in the dump")
-    checked = edge_count = missing_count = 0
-    with httpx.Client(timeout=HTTP_TIMEOUT_SECONDS) as client:
-        for check in check_trees(client, headwords, index, dump_date):
-            for edge, edited in check.misses:
-                marker = " [page edited after dump]" if edited else ""
-                print(
-                    f"{check.headword} ({check.lang_code}): "
-                    f"{edge.src_lang}:{edge.src_term} -> "
-                    f"{edge.dst_lang}:{edge.dst_term} ({edge.keyword})"
-                    f"{marker}"
-                )
-            checked += 1
-            edge_count += check.edge_count
-            missing_count += len(check.misses)
-    print(
-        f"checked {_fmt(checked)} trees: {_fmt(edge_count)} edges, "
-        f"{_fmt(missing_count)} missing"
-    )
-    return 0
-
-
-def _run_all(args: argparse.Namespace, config: Config) -> int:
-    """Run `all`: fetch and filter the dump, normalize it, and load it.
-
-    Returns:
-        A process exit code (0 on success).
-    """
-    counts = Counter()
-    with httpx.Client(timeout=HTTP_TIMEOUT_SECONDS) as client:
-        dump = ensure_filtered_dump(client)
-    dump_date = _cited_dump_date()
-    fields_error = _missing_fields_error(dump)
-    if fields_error is not None:
-        print(fields_error, file=sys.stderr)
-        return 2
-    if not args.force_normalize and datafiles.is_current(
-        Path(args.edges), dump
-    ):
-        _log.info("reusing edge file %s (skip normalize)", args.edges)
-    else:
-        _log.info("normalizing dump -> %s", args.edges)
-        normalized = normalize(stream_entries(str(dump)))
-        written = write_edges(args.edges, normalized)
-        _log.info("normalized %s edges -> %s", _fmt(written), args.edges)
-    _log.info("loading into %s", redact_dsn(config.database_url))
-    loaded = load_edges(
-        config.database_url,
-        _tally_rel_types(read_edges(args.edges), counts),
-        dump_date=dump_date,
-    )
-    _print_load_total(loaded, counts)
-    _print_rel_type_breakdown(counts)
-    return 0
-
-
-def _dispatch(args: argparse.Namespace, config: Config) -> int:
-    if args.command == "parse":
-        count = sum(1 for _ in stream_entries(datafiles.data_path()))
-        print(f"parsed {_fmt(count)} entries")
-        return 0
-
-    if args.command == "filter":
-        written = filter_dump(args.input)
-        print(f"filtered {_fmt(written)} entries -> {datafiles.data_path()}")
-        return 0
-
-    if args.command == "sync-languages":
-        with httpx.Client(
-            headers={"User-Agent": USER_AGENT},
-            timeout=HTTP_TIMEOUT_SECONDS,
-        ) as client:
-            snapshot = sync_snapshot(Path(args.output), client)
-        print(
-            f"synced {_fmt(len(snapshot['languages']))} languages, "
-            f"{_fmt(len(snapshot['families']))} families, "
-            f"{_fmt(len(snapshot['varieties']))} varieties -> {args.output}"
-        )
-        return 0
-
-    if args.command == "normalize":
-        counts: Counter[RelType] = Counter()
-        edges = normalize(stream_entries(datafiles.data_path()))
-        written = write_edges(args.edges, _tally_rel_types(edges, counts))
-        print(f"normalized {_fmt(written)} edges -> {args.edges}")
-        _print_rel_type_breakdown(counts)
-        return 0
-
-    if args.command == "load":
-        dump_date = _cited_dump_date()
-
-        _log.info("loading into %s", redact_dsn(config.database_url))
-        counts = Counter()
-        loaded = load_edges(
-            config.database_url,
-            _tally_rel_types(read_edges(args.edges), counts),
-            dump_date=dump_date,
-        )
-        _print_load_total(loaded, counts)
-        _print_rel_type_breakdown(counts)
-        return 0
-
-    return _run_all(args, config)
 
 
 if __name__ == "__main__":

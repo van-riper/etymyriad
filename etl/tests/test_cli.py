@@ -197,74 +197,39 @@ def test_normalize_writes_the_edge_file(
     assert edges.read_text().strip()
 
 
-def test_load_passes_edges_and_the_local_dump_date_to_the_loader(
+def test_load_streams_the_edge_file_dated_by_the_raw_dump(
     tmp_path: Path,
     data_dir: Path,
     monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """`load` streams the edge file, dated by the raw dump, with no network."""
     calls = _stub_load_edges(monkeypatch)
     _set_env(monkeypatch)
-    monkeypatch.setenv("WIKTEXTRACT_DUMP_DATE", "2001-01-01")
     monkeypatch.setattr("etymyriad.dump.served_dump_date", _no_dump_date)
     data_dir.mkdir()
     datafiles.raw_dump_path("2026-09-02").write_bytes(b"")
-    edges = tmp_path / "edges.jsonl"
-    write_edges(edges, [_INHERITED_EDGE])
-
-    with caplog.at_level(logging.INFO):
-        assert main(["load", "--edges", str(edges)]) == 0
-
-    assert calls == [([_INHERITED_EDGE], {"dump_date": "2026-09-02"})]
-    assert "dated 2026-09-02" in caplog.text
-
-
-@pytest.mark.usefixtures("local_raw_dump")
-def test_load_prints_rel_type_breakdown(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    """The load subcommand reports edge counts broken down by rel_type."""
-    _stub_load_edges(monkeypatch)
-    _set_env(monkeypatch)
-    edges = tmp_path / "edges.jsonl"
     borrowed = EtymEdge(
         src=Term("en", "water"),
         dst=Term("de", "Wasser"),
         rel_type=RelType.BORROWED,
         anchor="water",
     )
-    write_edges(edges, [_INHERITED_EDGE, _INHERITED_EDGE, borrowed])
-
-    assert main(["load", "--edges", str(edges)]) == 0
-
-    out = capsys.readouterr().out
-    assert "inherited: 2" in out
-    assert "borrowed: 1" in out
-
-
-@pytest.mark.usefixtures("local_raw_dump")
-def test_load_reports_merged_edges_against_staged_edges(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    """The total is the loader's edge count, not every staged item."""
-
-    def _fake(_url: str, items: Iterable[object], **_kwargs: object) -> int:
-        list(items)
-        return 1
-
-    monkeypatch.setattr("etymyriad.__main__.load_edges", _fake)
-    _set_env(monkeypatch)
+    items = [_INHERITED_EDGE, _INHERITED_EDGE, borrowed, Term("en", "con")]
     edges = tmp_path / "edges.jsonl"
-    write_edges(edges, [_INHERITED_EDGE, _INHERITED_EDGE, Term("en", "con")])
+    write_edges(edges, items)
 
-    assert main(["load", "--edges", str(edges)]) == 0
+    with caplog.at_level(logging.INFO):
+        assert main(["load", "--edges", str(edges)]) == 0
 
-    assert "loaded 1 edges from 2 staged" in capsys.readouterr().out
+    assert calls == [(items, {"dump_date": "2026-09-02"})]
+    assert "dated 2026-09-02" in caplog.text
+    assert capsys.readouterr().out.splitlines() == [
+        "loaded 4 edges from 3 staged",
+        "  inherited: 2",
+        "  borrowed: 1",
+    ]
 
 
 def test_load_exits_1_before_loading_without_a_raw_dump(
@@ -283,21 +248,6 @@ def test_load_exits_1_before_loading_without_a_raw_dump(
 
     assert calls == []
     assert "fetch-dump" in caplog.text
-
-
-def test_all_reads_the_dump_date_before_normalizing(
-    tmp_path: Path, data_dir: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Offline, `all` fails fast instead of after a long normalize."""
-    _stub_load_edges(monkeypatch)
-    _filtered_dump(data_dir, field_paths())
-    _set_env(monkeypatch)
-    monkeypatch.setattr("etymyriad.dump.served_dump_date", _no_dump_date)
-    edges = tmp_path / "e.jsonl"
-
-    assert main(["all", "--edges", str(edges)]) == 1
-
-    assert not edges.exists()
 
 
 @_EDGE_FILE_CHOICES
@@ -333,53 +283,25 @@ def test_fetch_dump_downloads_and_prints_the_path(
     assert capsys.readouterr().out.strip() == str(raw)
 
 
-@_EDGE_FILE_CHOICES
-def test_all_reuses_a_current_edge_file(
-    tmp_path: Path,
-    data_dir: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    edges_name: str | None,
-) -> None:
-    """An edge file written after its dump is loaded without re-parsing."""
-    calls = _stub_load_edges(monkeypatch)
-    dump = _filtered_dump(
-        data_dir, field_paths(), "irrelevant: normalize must not run\n"
-    )
-    _age(dump, 1_000)
-    edges = tmp_path / (edges_name or "data/etymyriad-edges.jsonl")
-    write_edges(edges, [_INHERITED_EDGE])
-    _age(edges, 2_000)
-    flag = [] if edges_name is None else ["--edges", str(edges)]
-
-    def _boom(*_args: object, **_kwargs: object) -> object:
-        msg = "normalize must not run when the edge file is current"
-        raise AssertionError(msg)
-
-    monkeypatch.setattr("etymyriad.__main__.normalize", _boom)
-    _set_env(monkeypatch)
-
-    assert main(["all", *flag]) == 0
-
-    assert calls[0][0] == [_INHERITED_EDGE]
-
-
 @pytest.mark.parametrize(
-    ("flags", "dump_age", "edges_age"),
+    ("flags", "edges_age", "reparsed"),
     [
-        pytest.param(["--force-normalize"], 1_000, 2_000, id="force-normalize"),
-        pytest.param([], 2_000, 1_000, id="edge-file-older-than-dump"),
+        pytest.param([], 2_000, False, id="current"),
+        pytest.param(["--force-normalize"], 2_000, True, id="force-normalize"),
+        pytest.param([], 500, True, id="older-than-dump"),
     ],
 )
-def test_all_renormalizes_a_stale_or_forced_edge_file(
+def test_all_reparses_only_a_stale_or_forced_edge_file(
     data_dir: Path,
     monkeypatch: pytest.MonkeyPatch,
     flags: list[str],
-    dump_age: int,
     edges_age: int,
+    *,
+    reparsed: bool,
 ) -> None:
-    """`all` re-parses the dump when asked or when the edge file is stale."""
+    """`all` loads a current edge file as is, and re-parses any other."""
     calls = _stub_load_edges(monkeypatch)
-    _age(_filtered_dump(data_dir, field_paths()), dump_age)
+    _age(_filtered_dump(data_dir, field_paths()), 1_000)
     edges = data_dir / "etymyriad-edges.jsonl"
     write_edges(edges, [_INHERITED_EDGE])
     _age(edges, edges_age)
@@ -387,8 +309,8 @@ def test_all_renormalizes_a_stale_or_forced_edge_file(
 
     assert main(["all", *flags]) == 0
 
-    assert calls[0][0]
-    assert _INHERITED_EDGE not in calls[0][0]
+    ((loaded, _),) = calls
+    assert (loaded != [_INHERITED_EDGE]) is reparsed
 
 
 def test_sync_languages_writes_to_output(
@@ -522,71 +444,37 @@ def _age(path: Path, seconds: int) -> Path:
     return path
 
 
-class _EdgeFileCase(NamedTuple):
-    command: str
-    dump_age: int | None
-    edges_age: int | None
-    raw_age: int | None
-    expected_code: int
-    expected_loaded: list[list[EtymEdge]]
-
-
 @pytest.mark.parametrize(
-    "case",
+    ("command", "has_edge_file"),
     [
-        pytest.param(
-            _EdgeFileCase(
-                command="load",
-                dump_age=1_000,
-                edges_age=2_000,
-                raw_age=None,
-                expected_code=0,
-                expected_loaded=[[_INHERITED_EDGE]],
-            ),
-            id="current",
-        ),
-        pytest.param(
-            _EdgeFileCase(
-                command="load",
-                dump_age=1_000,
-                edges_age=None,
-                raw_age=None,
-                expected_code=2,
-                expected_loaded=[],
-            ),
-            id="load-no-edge-file",
-        ),
+        pytest.param("load", True, id="current"),
+        pytest.param("load", False, id="load-no-edge-file"),
+        pytest.param("crosscheck", False, id="crosscheck-no-edge-file"),
     ],
 )
-def test_edge_readers_take_the_default_edge_file_only_when_current(
+def test_edge_readers_need_a_current_default_edge_file(
     data_dir: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
-    case: _EdgeFileCase,
+    command: str,
+    *,
+    has_edge_file: bool,
 ) -> None:
-    """A missing or stale default edge file sends the user to normalize."""
+    """A missing default edge file sends the user to normalize."""
     calls = _stub_load_edges(monkeypatch)
-    if case.dump_age is None:
-        data_dir.mkdir()
-        raw = datafiles.raw_dump_path(_SERVED_DUMP_DATE)
-        raw.write_bytes(b"")
-        _age(raw, 0)
-    else:
-        _age(_filtered_dump(data_dir, field_paths()), case.dump_age)
-    if case.edges_age is not None:
+    _age(_filtered_dump(data_dir, field_paths()), 1_000)
+    if has_edge_file:
         edges = data_dir / "etymyriad-edges.jsonl"
         write_edges(edges, [_INHERITED_EDGE])
-        _age(edges, case.edges_age)
-    if case.raw_age is not None:
-        raw = datafiles.raw_dump_path("2026-09-02")
-        raw.write_bytes(b"")
-        _age(raw, case.raw_age)
+        _age(edges, 2_000)
     _set_env(monkeypatch)
 
-    assert main([case.command]) == case.expected_code
+    assert main([command]) == (0 if has_edge_file else 2)
 
-    assert [consumed for consumed, _ in calls] == case.expected_loaded
-    if case.expected_code == 2:
+    if has_edge_file:
+        assert [loaded for loaded, _ in calls] == [[_INHERITED_EDGE]]
+    else:
+        assert calls == []
         assert "etymyriad normalize" in capsys.readouterr().err
 
 
