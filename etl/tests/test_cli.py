@@ -52,7 +52,7 @@ def _offline_kaikki(
 ) -> None:
     """Answer the CLI's kaikki.org lookups without the network."""
     monkeypatch.setattr(
-        "etymyriad.__main__.served_dump_date",
+        "etymyriad.dump.served_dump_date",
         lambda _client: _SERVED_DUMP_DATE,
     )
 
@@ -61,7 +61,7 @@ def _offline_kaikki(
         destination.parent.mkdir(exist_ok=True)
         destination.write_bytes(gzip.compress(_AQUA_ENTRY.encode()))
 
-    monkeypatch.setattr("etymyriad.__main__.download_raw_dump", _download)
+    monkeypatch.setattr("etymyriad.dump.download_raw_dump", _download)
 
 
 @pytest.fixture
@@ -137,88 +137,6 @@ def test_load_failure_redacts_dsn_from_log(
     assert "s3cret" not in caplog.text
 
 
-def test_filter_writes_the_default_file_of_trimmed_entries(
-    tmp_path: Path, data_dir: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """`filter` keeps in-scope entries, trimmed, in the default file."""
-    dump = tmp_path / "combined.jsonl"
-    dump.write_text(
-        '{"word": "etymology", "lang_code": "en", "translations": []}\n'
-        '{"word": "水", "lang_code": "ja"}\n'
-        '{"word": "zz", "lang_code": "xx-nonexistent"}\n'
-        '{"word": "aqua", "lang_code": "la"}\n',
-        encoding="utf-8",
-    )
-    _set_env(monkeypatch)
-
-    assert main(["filter", "--input", str(dump)]) == 0
-
-    sidecar, output = sorted(data_dir.glob("etymyriad-data.*"))
-    assert sidecar.name.endswith(".fields.json")
-    assert json.loads(sidecar.read_text(encoding="utf-8")) == sorted(
-        field_paths()
-    )
-    assert output == data_dir / "etymyriad-data.jsonl"
-    lines = output.read_text(encoding="utf-8").splitlines()
-    assert [json.loads(line) for line in lines] == [
-        {"word": "etymology", "lang_code": "en"},
-        {"word": "水", "lang_code": "ja"},
-        {"word": "aqua", "lang_code": "la"},
-    ]
-
-
-@pytest.mark.usefixtures("data_dir")
-def test_filter_logs_the_codes_it_drops(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    """Entries whose code does not resolve are counted per code."""
-    dump = tmp_path / "combined.jsonl"
-    dump.write_text(
-        '{"word": "a", "lang_code": "xx-nonexistent"}\n'
-        '{"word": "b", "lang_code": "xx-nonexistent"}\n'
-        '{"word": "c", "lang_code": "la"}\n',
-        encoding="utf-8",
-    )
-    _set_env(monkeypatch)
-
-    with caplog.at_level(logging.WARNING):
-        assert main(["filter", "--input", str(dump)]) == 0
-
-    assert "dropped 2 entries" in caplog.text
-    assert "xx-nonexistent: 2" in caplog.text
-
-
-def test_filter_writes_compact_utf8_lines(
-    tmp_path: Path, data_dir: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Kept entries are written without spaces or escaped non-ASCII."""
-    dump = tmp_path / "combined.jsonl"
-    dump.write_text('{"word": "ἄκρος", "lang_code": "grc"}\n', encoding="utf-8")
-    _set_env(monkeypatch)
-
-    assert main(["filter", "--input", str(dump)]) == 0
-
-    output = data_dir / "etymyriad-data.jsonl"
-    assert output.read_text(encoding="utf-8") == (
-        '{"word":"ἄκρος","lang_code":"grc"}\n'
-    )
-
-
-def test_filter_can_refilter_the_filtered_dump_in_place(
-    data_dir: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """With one output path, re-filtering reads, then replaces, the file."""
-    dump = _filtered_dump(data_dir, field_paths())
-    _set_env(monkeypatch)
-
-    assert main(["filter", "--input", str(dump)]) == 0
-
-    lines = dump.read_text(encoding="utf-8").splitlines()
-    assert [json.loads(line)["word"] for line in lines] == ["frijaz"]
-
-
 @pytest.mark.parametrize("command", ["parse", "normalize", "crosscheck"])
 def test_readers_exit_2_without_a_dump(
     monkeypatch: pytest.MonkeyPatch,
@@ -290,7 +208,7 @@ def test_load_passes_edges_and_the_local_dump_date_to_the_loader(
     calls = _stub_load_edges(monkeypatch)
     _set_env(monkeypatch)
     monkeypatch.setenv("WIKTEXTRACT_DUMP_DATE", "2001-01-01")
-    monkeypatch.setattr("etymyriad.__main__.served_dump_date", _no_dump_date)
+    monkeypatch.setattr("etymyriad.dump.served_dump_date", _no_dump_date)
     data_dir.mkdir()
     datafiles.raw_dump_path("2026-09-02").write_bytes(b"")
     edges = tmp_path / "edges.jsonl"
@@ -375,7 +293,7 @@ def test_all_reads_the_dump_date_before_normalizing(
     _stub_load_edges(monkeypatch)
     _filtered_dump(data_dir, field_paths())
     _set_env(monkeypatch)
-    monkeypatch.setattr("etymyriad.__main__.served_dump_date", _no_dump_date)
+    monkeypatch.setattr("etymyriad.dump.served_dump_date", _no_dump_date)
     edges = tmp_path / "e.jsonl"
 
     assert main(["all", "--edges", str(edges)]) == 1
@@ -414,85 +332,6 @@ def test_fetch_dump_downloads_and_prints_the_path(
     raw = datafiles.raw_dump_path(_SERVED_DUMP_DATE)
     assert downloads == [raw]
     assert capsys.readouterr().out.strip() == str(raw)
-
-
-def test_fetch_dump_keeps_a_current_local_dump(
-    downloads: list[Path],
-    data_dir: Path,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    """A local dump dated like the page is not downloaded again."""
-    data_dir.mkdir()
-    raw = datafiles.raw_dump_path(_SERVED_DUMP_DATE)
-    raw.write_bytes(b"")
-
-    assert main(["fetch-dump"]) == 0
-
-    assert downloads == []
-    assert capsys.readouterr().out.strip() == str(raw)
-
-
-def test_fetch_dump_fails_when_the_served_dump_moves_mid_download(
-    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
-) -> None:
-    """A dump swapped during the download is deleted, not kept as old."""
-    dates = iter([_SERVED_DUMP_DATE, "2026-06-08"])
-    monkeypatch.setattr(
-        "etymyriad.__main__.served_dump_date", lambda _client: next(dates)
-    )
-
-    assert main(["fetch-dump"]) == 1
-
-    assert "2026-06-08" in caplog.text
-    assert not datafiles.raw_dump_path(_SERVED_DUMP_DATE).exists()
-
-
-@pytest.mark.parametrize(
-    "local_raw_date",
-    [
-        pytest.param(None, id="nothing-local"),
-        pytest.param("2026-05-01", id="served-dump-newer"),
-    ],
-)
-def test_all_downloads_and_filters_the_served_dump(
-    downloads: list[Path],
-    data_dir: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    local_raw_date: str | None,
-) -> None:
-    """With no local dump or an older one, `all` fetches and filters."""
-    calls = _stub_load_edges(monkeypatch)
-    if local_raw_date is not None:
-        local = _filtered_dump(data_dir, field_paths(), raw_date=local_raw_date)
-        _age(local, 1_000)
-    _set_env(monkeypatch)
-
-    assert main(["all"]) == 0
-
-    assert downloads == [datafiles.raw_dump_path(_SERVED_DUMP_DATE)]
-    dump = data_dir / "etymyriad-data.jsonl"
-    assert json.loads(dump.read_text(encoding="utf-8"))["word"] == "aqua"
-    assert calls
-
-
-def test_all_refilters_a_filtered_dump_older_than_the_raw_dump(
-    downloads: list[Path],
-    data_dir: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """A run cut off after the download resumes at the filter step."""
-    _stub_load_edges(monkeypatch)
-    dump = _filtered_dump(data_dir, field_paths())
-    raw = datafiles.raw_dump_path(_SERVED_DUMP_DATE)
-    raw.write_bytes(gzip.compress(_AQUA_ENTRY.encode()))
-    _age(dump, 1_000)
-    _age(raw, 2_000)
-    _set_env(monkeypatch)
-
-    assert main(["all"]) == 0
-
-    assert downloads == []
-    assert json.loads(dump.read_text(encoding="utf-8"))["word"] == "aqua"
 
 
 @_EDGE_FILE_CHOICES
@@ -668,7 +507,7 @@ def test_crosscheck_reports_tree_edges_the_graph_lacks(
     monkeypatch.setattr(
         "etymyriad.__main__.edited_after_dump", lambda *_args: False
     )
-    monkeypatch.setattr("etymyriad.__main__.served_dump_date", _no_dump_date)
+    monkeypatch.setattr("etymyriad.dump.served_dump_date", _no_dump_date)
     _set_env(monkeypatch)
 
     exit_code = main(["crosscheck", "--edges", str(edges), "--limit", "5"])
@@ -1015,21 +854,6 @@ def test_trimmed_dumps_must_keep_every_parsed_field(
     if case.expected_err is not None:
         assert case.expected_err in capsys.readouterr().err
         assert _data_files(data_dir) == before
-
-
-def test_filter_reports_a_missing_input(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    """An input that doesn't exist reports not found, not a sidecar."""
-    _set_env(monkeypatch)
-
-    with caplog.at_level(logging.ERROR):
-        code = main(["filter", "--input", str(tmp_path / "gone.jsonl")])
-
-    assert code == 1
-    assert "not found" in caplog.text
 
 
 def _write_dump_with_unknown_code(tmp_path: Path) -> Path:

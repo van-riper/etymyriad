@@ -9,6 +9,7 @@ streamed line by line and never held in memory.
 import gzip
 import logging
 import re
+from collections import Counter
 from datetime import date
 from pathlib import Path
 from time import monotonic
@@ -23,12 +24,14 @@ from etymyriad.config import (
     DUMP_PROGRESS_INTERVAL_SECONDS,
     KAIKKI_RAW_DUMP_URL,
     KAIKKI_RAWDATA_URL,
+    UNMAPPED_LOG_LIMIT,
     USER_AGENT,
 )
-from etymyriad.normalize import WiktextractEntry
+from etymyriad.languages import is_known_language
+from etymyriad.normalize import WiktextractEntry, field_paths
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Iterable, Iterator
 
 _log = logging.getLogger(__name__)
 
@@ -217,3 +220,103 @@ def _is_redirect(line: str) -> bool:
     """
     record = msgspec.json.decode(line)
     return isinstance(record, dict) and "redirect" in record
+
+
+def _write_entries(path: Path, entries: Iterable[WiktextractEntry]) -> int:
+    encoder = msgspec.json.Encoder()
+    count = 0
+    with path.open("wb") as handle:
+        for entry in entries:
+            handle.write(encoder.encode(entry))
+            handle.write(b"\n")
+            count += 1
+    return count
+
+
+def filter_dump(source: str | Path) -> int:
+    """Write the filtered dump from a combined dump.
+
+    Keeps the entries whose language the registry knows, trimmed to the
+    fields the parser reads, and logs how many each unknown code lost.
+
+    Args:
+        source: Combined dump path (.jsonl or .gz).
+
+    Returns:
+        How many entries were kept.
+    """
+    output = datafiles.data_path()
+    dropped: Counter[str] = Counter()
+
+    def kept(entry: WiktextractEntry) -> bool:
+        if is_known_language(entry.lang_code):
+            return True
+        dropped[entry.lang_code] += 1
+        return False
+
+    entries = filter(kept, stream_entries(source))
+    with datafiles.staged_path(output) as staged:
+        written = _write_entries(staged, entries)
+        datafiles.write_fields(output, field_paths())
+    if dropped:
+        _log.warning(
+            "dropped %s entries with unknown language codes: %s",
+            f"{dropped.total():,}",
+            ", ".join(
+                f"{code}: {count}"
+                for code, count in dropped.most_common(UNMAPPED_LOG_LIMIT)
+            ),
+        )
+    return written
+
+
+def ensure_raw_dump(client: httpx.Client) -> Path:
+    """Download the served raw dump unless one at least as new is on disk.
+
+    Args:
+        client: The HTTP client to use.
+
+    Returns:
+        The newest raw dump's path.
+
+    Raises:
+        ValueError: If kaikki.org began serving another dump during the
+            download, so the file would be named for the wrong date.
+    """
+    _log.info("reading the dump date off kaikki.org")
+    dump_date = served_dump_date(client)
+    local_date = datafiles.local_dump_date()
+    if local_date is not None and local_date >= dump_date:
+        return datafiles.raw_dump_path(local_date)
+    raw = datafiles.raw_dump_path(dump_date)
+    _log.info("downloading the dump dated %s -> %s", dump_date, raw)
+    download_raw_dump(client, raw)
+    served_after = served_dump_date(client)
+    if served_after != dump_date:
+        raw.unlink()
+        msg = (
+            f"kaikki.org moved from {dump_date} to {served_after} mid-download"
+        )
+        raise ValueError(msg)
+    return raw
+
+
+def ensure_filtered_dump(client: httpx.Client) -> Path:
+    """Bring the filtered dump up to date with what kaikki.org serves.
+
+    Downloads the raw dump if needed, then filters it unless the
+    filtered dump already postdates it.
+
+    Args:
+        client: The HTTP client to use.
+
+    Returns:
+        The filtered dump's path.
+    """
+    raw = ensure_raw_dump(client)
+    dump = datafiles.data_path()
+    if not datafiles.is_current(dump, raw):
+        _log.info("filtering %s -> %s", raw, dump)
+        written = filter_dump(raw)
+        _log.info("filtered %s entries", f"{written:,}")
+    return dump

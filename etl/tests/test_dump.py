@@ -3,17 +3,23 @@
 import gzip
 import itertools
 import logging
+import os
 from typing import TYPE_CHECKING
 
 import httpx
 import pytest
 
+from etymyriad import datafiles
 from etymyriad.config import USER_AGENT
 from etymyriad.dump import (
     download_raw_dump,
+    ensure_filtered_dump,
+    ensure_raw_dump,
+    filter_dump,
     served_dump_date,
     stream_entries,
 )
+from etymyriad.normalize import field_paths
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -313,3 +319,152 @@ def test_stream_skips_a_line_naming_no_entry(
         (record.levelno, record.getMessage().split(":")[0])
         for record in caplog.records
     ] == [(logging.WARNING, message) for message in expected_warnings]
+
+
+def test_stream_reports_a_missing_dump(tmp_path: Path) -> None:
+    """A dump that doesn't exist raises with its path in the message."""
+    with pytest.raises(FileNotFoundError, match=r"gone\.jsonl"):
+        list(stream_entries(tmp_path / "gone.jsonl"))
+
+
+def test_filter_dump_keeps_known_languages_trimmed(
+    tmp_path: Path, data_dir: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Known languages are kept as compact, trimmed UTF-8 lines."""
+    source = _write(
+        tmp_path / "combined.jsonl",
+        '{"word": "etymology", "lang_code": "en", "translations": []}',
+        '{"word": "zz", "lang_code": "xx-nonexistent"}',
+        '{"word": "ἄκρος", "lang_code": "grc"}',
+    )
+
+    with caplog.at_level(logging.WARNING):
+        assert filter_dump(source) == 2
+
+    output = data_dir / "etymyriad-data.jsonl"
+    assert output.read_text(encoding="utf-8") == (
+        '{"word":"etymology","lang_code":"en"}\n'
+        '{"word":"ἄκρος","lang_code":"grc"}\n'
+    )
+    assert datafiles.read_fields(output) == field_paths()
+    assert (
+        "dropped 1 entries with unknown language codes: xx-nonexistent: 1"
+        in (caplog.text)
+    )
+
+
+def test_filter_dump_can_refilter_its_own_output(data_dir: Path) -> None:
+    """With one output path, re-filtering reads, then replaces, the file."""
+    data_dir.mkdir()
+    output = _write(
+        data_dir / "etymyriad-data.jsonl",
+        '{"word": "aqua", "lang_code": "la"}',
+        '{"word": "zz", "lang_code": "xx-nonexistent"}',
+    )
+
+    assert filter_dump(output) == 1
+
+    assert output.read_text(encoding="utf-8") == (
+        '{"word":"aqua","lang_code":"la"}\n'
+    )
+
+
+_SERVED_DUMP_DATE = "2026-09-02"
+_AQUA_LINE = b'{"word": "aqua", "lang_code": "la"}\n'
+
+
+def _kaikki_site(
+    served_dates: list[str],
+) -> tuple[httpx.Client, list[httpx.Request]]:
+    """Fake kaikki.org's download page and the raw dump it links.
+
+    Args:
+        served_dates: The dump date the page names on each visit.
+
+    Returns:
+        The client, and the list each raw dump request is appended to.
+    """
+    dates = iter(served_dates)
+    downloads: list[httpx.Request] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith(".jsonl.gz"):
+            downloads.append(request)
+            return httpx.Response(200, content=gzip.compress(_AQUA_LINE))
+        page = _PAGE.replace("2026-09-02", next(dates))
+        return httpx.Response(200, text=page)
+
+    return httpx.Client(transport=httpx.MockTransport(handle)), downloads
+
+
+@pytest.mark.parametrize(
+    ("local_date", "expected_date", "expected_downloads"),
+    [
+        pytest.param(None, _SERVED_DUMP_DATE, 1, id="nothing-local"),
+        pytest.param("2026-06-01", _SERVED_DUMP_DATE, 1, id="local-older"),
+        pytest.param(_SERVED_DUMP_DATE, _SERVED_DUMP_DATE, 0, id="current"),
+        pytest.param("2026-12-01", "2026-12-01", 0, id="local-newer"),
+    ],
+)
+def test_ensure_raw_dump_downloads_only_a_newer_dump(
+    data_dir: Path,
+    local_date: str | None,
+    expected_date: str,
+    expected_downloads: int,
+) -> None:
+    """The served dump is downloaded unless one as new is on disk."""
+    if local_date is not None:
+        data_dir.mkdir()
+        datafiles.raw_dump_path(local_date).write_bytes(b"")
+    client, downloads = _kaikki_site([_SERVED_DUMP_DATE] * 2)
+
+    raw = ensure_raw_dump(client)
+
+    assert raw == datafiles.raw_dump_path(expected_date)
+    assert raw.is_file()
+    assert len(downloads) == expected_downloads
+
+
+def test_ensure_raw_dump_drops_a_dump_that_moved_mid_download() -> None:
+    """A dump swapped during the download is deleted, not kept as old."""
+    client, _ = _kaikki_site([_SERVED_DUMP_DATE, "2026-09-20"])
+
+    with pytest.raises(ValueError, match="2026-09-20"):
+        ensure_raw_dump(client)
+
+    assert not datafiles.raw_dump_path(_SERVED_DUMP_DATE).exists()
+
+
+@pytest.mark.parametrize(
+    ("filtered_text", "filtered_age", "expected_text"),
+    [
+        pytest.param(
+            None, None, '{"word":"aqua","lang_code":"la"}\n', id="none"
+        ),
+        pytest.param(
+            "stale\n", 1_000, '{"word":"aqua","lang_code":"la"}\n', id="stale"
+        ),
+        pytest.param("current\n", 3_000, "current\n", id="current"),
+    ],
+)
+def test_ensure_filtered_dump_filters_only_a_newer_raw_dump(
+    data_dir: Path,
+    filtered_text: str | None,
+    filtered_age: int | None,
+    expected_text: str,
+) -> None:
+    """The raw dump is filtered unless the filtered dump postdates it."""
+    data_dir.mkdir()
+    raw = datafiles.raw_dump_path(_SERVED_DUMP_DATE)
+    raw.write_bytes(gzip.compress(_AQUA_LINE))
+    os.utime(raw, (2_000, 2_000))
+    output = data_dir / "etymyriad-data.jsonl"
+    if filtered_text is not None and filtered_age is not None:
+        output.write_text(filtered_text, encoding="utf-8")
+        os.utime(output, (filtered_age, filtered_age))
+    client, downloads = _kaikki_site([_SERVED_DUMP_DATE])
+
+    assert ensure_filtered_dump(client) == output
+
+    assert output.read_text(encoding="utf-8") == expected_text
+    assert downloads == []

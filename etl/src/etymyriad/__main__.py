@@ -11,14 +11,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import httpx
-import msgspec
 
 from etymyriad import datafiles
 from etymyriad.config import (
     CROSSCHECK_FETCH_DELAY_SECONDS,
     DEFAULT_CROSSCHECK_LIMIT,
     HTTP_TIMEOUT_SECONDS,
-    UNMAPPED_LOG_LIMIT,
     USER_AGENT,
     Config,
     redact_dsn,
@@ -34,12 +32,13 @@ from etymyriad.crosscheck import (
     tree_headwords,
 )
 from etymyriad.dump import (
-    download_raw_dump,
-    served_dump_date,
+    ensure_filtered_dump,
+    ensure_raw_dump,
+    filter_dump,
     stream_entries,
 )
 from etymyriad.edgefile import read_edges, write_edges
-from etymyriad.languages import SNAPSHOT_PATH, is_known_language, sync_snapshot
+from etymyriad.languages import SNAPSHOT_PATH, sync_snapshot
 from etymyriad.load import load_edges
 from etymyriad.model import EtymEdge
 from etymyriad.normalize import field_paths, normalize
@@ -49,7 +48,6 @@ if TYPE_CHECKING:
 
     from etymyriad.crosscheck import TreeEdge
     from etymyriad.model import GraphItem, RelType
-    from etymyriad.normalize import WiktextractEntry
 
 
 _REFILTER = "re-run `etymyriad filter` on the raw dump"
@@ -57,17 +55,6 @@ _log = logging.getLogger(__name__)
 
 _LOG_FORMAT = "%(asctime)s %(levelname)s %(message)s"
 _LOG_DATE_FORMAT = "%Y-%m-%d %H:%M:%S"
-
-
-def _write_entries(path: Path, entries: Iterable[WiktextractEntry]) -> int:
-    encoder = msgspec.json.Encoder()
-    count = 0
-    with path.open("wb") as handle:
-        for entry in entries:
-            handle.write(encoder.encode(entry))
-            handle.write(b"\n")
-            count += 1
-    return count
 
 
 def _fmt(count: int) -> str:
@@ -332,17 +319,6 @@ def _missing_fields_error(dump_path: str) -> str | None:
     return f"{dump} lacks fields the parser reads ({missing}): {_REFILTER}"
 
 
-def _served_dump_date() -> str:
-    """Read the date of the dump kaikki.org serves now.
-
-    Returns:
-        The date, as YYYY-MM-DD.
-    """
-    _log.info("reading the dump date off kaikki.org")
-    with httpx.Client(timeout=HTTP_TIMEOUT_SECONDS) as client:
-        return served_dump_date(client)
-
-
 def _local_dump_date() -> str:
     """Read the dump date that citations and tree fetches name.
 
@@ -363,98 +339,14 @@ def _local_dump_date() -> str:
     return dump_date
 
 
-def _filter_dump(source: str) -> int:
-    """Write the filtered dump from a combined dump.
-
-    Args:
-        source: Combined dump path (.jsonl or .gz).
-
-    Returns:
-        How many entries were kept.
-    """
-    output = datafiles.data_path()
-    dropped: Counter[str] = Counter()
-
-    def kept(entry: WiktextractEntry) -> bool:
-        if is_known_language(entry.lang_code):
-            return True
-        dropped[entry.lang_code] += 1
-        return False
-
-    entries = filter(kept, stream_entries(source))
-    with datafiles.staged_path(output) as staged:
-        written = _write_entries(staged, entries)
-        datafiles.write_fields(output, field_paths())
-    if dropped:
-        _log.warning(
-            "dropped %s entries with unknown language codes: %s",
-            _fmt(dropped.total()),
-            ", ".join(
-                f"{code}: {count}"
-                for code, count in dropped.most_common(UNMAPPED_LOG_LIMIT)
-            ),
-        )
-    return written
-
-
-def _ensure_raw_dump(dump_date: str) -> Path:
-    """Download the raw dump unless one at least as new is on disk.
-
-    Args:
-        dump_date: The served dump's date, as YYYY-MM-DD.
-
-    Returns:
-        The newest raw dump's path.
-
-    Raises:
-        ValueError: If kaikki.org began serving another dump during the
-            download, so the file would be named for the wrong date.
-    """
-    local_date = datafiles.local_dump_date()
-    if local_date is not None and local_date >= dump_date:
-        return datafiles.raw_dump_path(local_date)
-    raw = datafiles.raw_dump_path(dump_date)
-    _log.info("downloading the dump dated %s -> %s", dump_date, raw)
-    with httpx.Client(timeout=HTTP_TIMEOUT_SECONDS) as client:
-        download_raw_dump(client, raw)
-    served_after = _served_dump_date()
-    if served_after != dump_date:
-        raw.unlink()
-        msg = (
-            f"kaikki.org moved from {dump_date} to {served_after} mid-download"
-        )
-        raise ValueError(msg)
-    return raw
-
-
-def _ensure_filtered_dump(dump_date: str) -> Path:
-    """Bring the filtered dump up to date with what kaikki.org serves.
-
-    Downloads the raw dump if needed, then filters it unless the
-    filtered dump already postdates it.
-
-    Args:
-        dump_date: The served dump's date, as YYYY-MM-DD.
-
-    Returns:
-        The filtered dump's path.
-    """
-    raw = _ensure_raw_dump(dump_date)
-    dump = datafiles.data_path()
-    if not datafiles.is_current(dump, raw):
-        _log.info("filtering %s -> %s", raw, dump)
-        written = _filter_dump(str(raw))
-        _log.info("filtered %s entries", _fmt(written))
-    return dump
-
-
 def _fetch_dump() -> int:
     """Run `fetch-dump`: print the path of the current raw dump.
 
     Returns:
         A process exit code (0 on success).
     """
-    print(_ensure_raw_dump(_served_dump_date()))
+    with httpx.Client(timeout=HTTP_TIMEOUT_SECONDS) as client:
+        print(ensure_raw_dump(client))
     return 0
 
 
@@ -546,7 +438,8 @@ def _run_all(args: argparse.Namespace, config: Config) -> int:
         A process exit code (0 on success).
     """
     counts = Counter()
-    dump = _ensure_filtered_dump(_served_dump_date())
+    with httpx.Client(timeout=HTTP_TIMEOUT_SECONDS) as client:
+        dump = ensure_filtered_dump(client)
     dump_date = _local_dump_date()
     fields_error = _missing_fields_error(str(dump))
     if fields_error is not None:
@@ -579,7 +472,7 @@ def _dispatch(args: argparse.Namespace, config: Config) -> int:
         return 0
 
     if args.command == "filter":
-        written = _filter_dump(args.input)
+        written = filter_dump(args.input)
         print(f"filtered {_fmt(written)} entries -> {datafiles.data_path()}")
         return 0
 
