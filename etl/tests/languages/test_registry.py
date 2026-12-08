@@ -4,11 +4,11 @@ from typing import TYPE_CHECKING, Literal
 
 import pytest
 
-from etymyriad.languages._model import LanguageKind
-from etymyriad.languages._registry import Registry
+from etymyriad.languages.model import LanguageKind
+from etymyriad.languages.registry import Registry
 
 if TYPE_CHECKING:
-    from etymyriad.languages._snapshot import Snapshot
+    from etymyriad.languages.snapshot import Snapshot
 
 
 def _snapshot() -> Snapshot:

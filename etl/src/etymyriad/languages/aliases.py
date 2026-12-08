@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-    from etymyriad.languages._model import LanguageCode
+    from etymyriad.languages.model import LanguageCode
 
 SHORTHAND_ALIASES: Mapping[str, LanguageCode] = MappingProxyType({
     "EL.": "la-ecc",

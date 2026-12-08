@@ -5,7 +5,7 @@ kaikki.org publishes one dump for every language Wiktionary describes;
 before `parse` or `normalize` ever see them. Every family is kept.
 """
 
-from etymyriad.languages._registry import resolve_language
+from etymyriad.languages.registry import resolve_language
 
 
 def is_known_language(code: str) -> bool:

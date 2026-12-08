@@ -7,8 +7,8 @@ from urllib.parse import parse_qs
 import httpx
 import pytest
 
-from etymyriad.languages._snapshot import WiktionaryExports
-from etymyriad.languages._sources import (
+from etymyriad.languages.snapshot import WiktionaryExports
+from etymyriad.languages.sources import (
     WiktionaryExportError,
     fetch_json_data,
     fetch_module_marks,

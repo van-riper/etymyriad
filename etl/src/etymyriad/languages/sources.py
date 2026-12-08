@@ -7,8 +7,8 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from etymyriad.config import WIKIDATA_SPARQL_URL, WIKTIONARY_API_URL
-from etymyriad.languages._registry import Registry
-from etymyriad.languages._snapshot import (
+from etymyriad.languages.registry import Registry
+from etymyriad.languages.snapshot import (
     WikidataIso,
     WiktionaryExports,
     build_snapshot,
@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 
     import httpx
 
-    from etymyriad.languages._snapshot import Snapshot
+    from etymyriad.languages.snapshot import Snapshot
 
 # Asking export_languages for every key fails Lua serialisation, so ask
 # only for the fields the snapshot reads.

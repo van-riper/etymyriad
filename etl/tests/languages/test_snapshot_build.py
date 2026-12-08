@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from etymyriad.languages._snapshot import (
+from etymyriad.languages.snapshot import (
     WikidataIso,
     WiktionaryExports,
     build_snapshot,
@@ -12,7 +12,7 @@ from etymyriad.languages._snapshot import (
 )
 
 if TYPE_CHECKING:
-    from etymyriad.languages._snapshot import Snapshot
+    from etymyriad.languages.snapshot import Snapshot
 
 _WIKTIONARY = WiktionaryExports(
     languages={

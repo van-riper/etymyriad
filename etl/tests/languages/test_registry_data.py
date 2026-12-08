@@ -7,7 +7,7 @@ the live module before editing an expected value here.
 from pathlib import Path
 
 from etymyriad.languages import default_registry, resolve_language
-from etymyriad.languages._aliases import DRIFT_ALIASES
+from etymyriad.languages.aliases import DRIFT_ALIASES
 
 _INVENTORY = Path(__file__).with_name("fixtures") / "dump_language_codes.txt"
 # A malformed template argument, not a language.

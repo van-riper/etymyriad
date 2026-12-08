@@ -6,14 +6,14 @@ from collections import Counter
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from etymyriad.languages._aliases import DRIFT_ALIASES, SHORTHAND_ALIASES
-from etymyriad.languages._model import Language, LanguageKind, LanguageSet
+from etymyriad.languages.aliases import DRIFT_ALIASES, SHORTHAND_ALIASES
+from etymyriad.languages.model import Language, LanguageKind, LanguageSet
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping
 
-    from etymyriad.languages._model import LanguageCode, SetCode
-    from etymyriad.languages._snapshot import LanguageRecord, Snapshot
+    from etymyriad.languages.model import LanguageCode, SetCode
+    from etymyriad.languages.snapshot import LanguageRecord, Snapshot
 
 SNAPSHOT_PATH = Path(__file__).with_name("registry.json")
 # A Wiktionary language code suffix marking a reconstructed proto-language
