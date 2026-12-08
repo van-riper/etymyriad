@@ -831,35 +831,6 @@ def test_referenced_term_carries_no_senses() -> None:
     assert _project(record, "src.section", "src.senses") == [(0, ())]
 
 
-@pytest.mark.parametrize(
-    ("args", "expected"),
-    [
-        pytest.param(
-            ("de", ":af", "Forum (plural: Foren)", "Benutzer"),
-            [("de", "Forum (plural: Foren)"), ("de", "Benutzer")],
-            id="de-Forenbenutzer",
-        ),
-        pytest.param(
-            (
-                "en",
-                ":af",
-                "w:Walking Liberty half dollar<alt:Walk(ing Liberty)>",
-                "-er<id:relational>",
-            ),
-            [("en", "w:Walking Liberty half dollar"), ("en", "-er")],
-            id="en-Walker",
-        ),
-    ],
-)
-def test_etymon_colon_inside_a_term_is_not_a_language_prefix(
-    args: tuple[str, ...], expected: list[tuple[str, str]]
-) -> None:
-    """A gloss's colon or a "w:" interlink keeps the entry's language."""
-    record = entry("x", args[0], template("ety", *args))
-
-    assert _project(record, "src.lang_code", "src.headword") == expected
-
-
 def test_etymon_af_piece_written_only_as_alt_still_yields_an_edge() -> None:
     """Real record: ine-pro "h₂óyu", {{etymon|ine-pro|:af|*h₂ey-|<alt:*-u>}}."""
     record = entry(

@@ -7,7 +7,7 @@ from tests.normalize.entries import entry
 
 from etymyriad.model import Sense, Term
 from etymyriad.normalize import term_of_entry
-from etymyriad.normalize.terms import referenced_term
+from etymyriad.normalize.terms import lang_and_term, referenced_term
 from etymyriad.normalize.wiktextract import _section_of
 
 if TYPE_CHECKING:
@@ -211,3 +211,31 @@ def test_entry_term_carries_its_section() -> None:
         section=2,
         senses=(Sense(part_of_speech="noun", gloss="a slope"),),
     )
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        pytest.param("aqua", ("en", "aqua"), id="no-prefix"),
+        pytest.param("la:aqua", ("la", "aqua"), id="language-prefix"),
+        pytest.param("en-US:color", ("en-US", "color"), id="regional-code"),
+        pytest.param("NL.:chēmicus", ("la-new", "chēmicus"), id="NL-period"),
+        pytest.param(
+            "Forum (plural: Foren)",
+            ("en", "Forum (plural: Foren)"),
+            id="de-Forenbenutzer-gloss-colon",
+        ),
+        pytest.param(
+            "w:Walking Liberty half dollar<alt:Walk(ing Liberty)>",
+            ("en", "w:Walking Liberty half dollar"),
+            id="en-Walker-interlink",
+        ),
+        pytest.param("un-<id:reversive>", ("en", "un-"), id="id-annotation"),
+        pytest.param("<alt:*-u>", ("en", "*-u"), id="ine-pro-h₂óyu-alt-only"),
+    ],
+)
+def test_lang_and_term_splits_only_a_real_language_prefix(
+    raw: str, expected: tuple[str, str]
+) -> None:
+    """A colon splits off a language only when a code comes before it."""
+    assert lang_and_term(raw, "en") == expected
