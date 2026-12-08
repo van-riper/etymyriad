@@ -1,45 +1,45 @@
 # ETL refactor plan
 
-A review of the `etl/` package's layout and test suite, with a plan to
-restructure the first and cull the second. Reviewed at `a62787e`,
-re-checked against `f39d600` (v0.5.4, 2026-10-12), against `101d4a1`
-(v0.5.8, 2026-11-19), against `3b41fb9` (2026-11-22), and again against
-`d82ecbf` (v0.6.1, 2026-11-30). Steps 0 to 4 are done (2026-12-01),
-and steps 5 to 13 (2026-12-07). Every phase is done.
+A review of the `etl/` package's layout and test suite, and the plan
+that restructured the first and culled the second. Reviewed at
+`a62787e`, then re-checked against `f39d600` (v0.5.4, 2026-10-12),
+`101d4a1` (v0.5.8, 2026-11-19), `3b41fb9` (2026-11-22), and `d82ecbf`
+(v0.6.1, 2026-11-30).
 
-Line numbers in P7, P8, P10, and the "Re-check at `d82ecbf`" section
-are current. Elsewhere in Part 1 and in the appendices they are as of
-`101d4a1` and have moved since.
+Every step is done. Steps 0 to 4 landed on 2026-12-01 and shipped in
+v0.6.2. Steps 5 to 13 landed on 2026-12-07 and ship in v0.6.3.
+"Outcome" below gives the results.
 
-`feat/full-dump-scope` has merged. It renamed `is_in_scope` to
-`is_known_language`, rewrote the stub fold in `load/_merge.py`, and
-changed the strip rules in `languages/`. The places marked "after
-full-dump-scope" below are now ready to re-check.
+`etl/CLAUDE.md` now holds the rules this plan set, and
+`tests/test_structure.py` checks them, so this file is the record of
+why. Part 1, Part 2, and the appendices describe the code as it was
+reviewed. Their file names (`_edges.py`) and line numbers are the old
+ones.
 
 ## Summary
 
-The package splits by pipeline stage, and that split is sound. Six
-things weaken it:
+The package split by pipeline stage, and that split was sound. Six
+things weakened it:
 
-- `__main__.py` holds pipeline logic that belongs in library modules.
-- `normalize/` spreads template knowledge over two files and term string
+- `__main__.py` held pipeline logic that belonged in library modules.
+- `normalize/` spread template knowledge over two files and term string
   cleanup over two more.
-- Underscore names cross module lines 44 times, so an underscore no
-  longer tells a reader what is private.
-- Underscore prefixes on module file names repeat what each package's
-  `__init__` already says.
+- Underscore names crossed module lines 44 times, so an underscore no
+  longer told a reader what was private.
+- Underscore prefixes on module file names repeated what each package's
+  `__init__` already said.
 - Language-specific rules (Hangul, Hanja, kanji, zh Compounds lists,
-  Semitic roots) sit inside the generic code: about 425 lines of
-  `_edges.py` and 80 of `_normalize.py`. The Hanja rule exists in four
+  Semitic roots) sat inside the generic code: about 425 lines of
+  `_edges.py` and 80 of `_normalize.py`. The Hanja rule existed in four
   files with nothing tying them together.
-- Function order follows no single rule. About 80% of in-file
+- Function order followed no single rule. About 80% of in-file
   dependencies read helpers first, but 14 files put the entry point
-  first, and six files mix both inside one file.
+  first, and six files mixed both inside one file.
 
-The test suite checks real behavior and fakes only real boundaries
+The test suite checked real behavior and faked only real boundaries
 (network, DB). It grew one test per bug, each with a hand-built 20-line
-entry and a docstring that retells the bug. Some tests run the whole
-pipeline to reach one branch because the logic sits in the wrong module.
+entry and a docstring that retold the bug. Some tests ran the whole
+pipeline to reach one branch because the logic sat in the wrong module.
 
 | Verdict | Functions | Meaning                                      |
 | ------- | --------- | -------------------------------------------- |
@@ -48,99 +48,81 @@ pipeline to reach one branch because the logic sits in the wrong module.
 | CUT     | 70        | redundant, restates a constant, tests a lib  |
 | MOVE    | 14        | right check, wrong level or file             |
 
-These counts cover all 459 test functions on `main` after `d82ecbf`.
+These counts covered all 459 test functions on `main` after `d82ecbf`.
 Appendices D, E, and F sort the tests added after the first review.
 
-After the plan: about 240 test functions instead of 459, and a suite of
-about 8s instead of 29s. The first review also estimated 3.8K test lines
-instead of 7.5K; that figure dates from `101d4a1` and was not redone.
+The plan aimed for about 240 test functions instead of 459, and a suite
+of about 8s instead of 29s. It ended at 224 functions and about 9s.
 
 The suite kept growing one test per bug in the old style: 90 docstrings
-in `test_edges.py` open with "Real record:". To stop the pile growing
-while the cull runs, `CLAUDE.md` gained the lean-suite rules in step 0
+in `test_edges.py` opened with "Real record:". To stop the pile growing
+while the cull ran, `CLAUDE.md` gained the lean-suite rules in step 0
 (`1c8126b`).
 
-Put simply, the code is cut into the right big pieces, but a few pieces
-do their neighbors' work. Many tests check the same thing in different
-words. A sixth can go now, and almost half fit into tables.
+Put simply, the code was cut into the right big pieces, but a few
+pieces did their neighbors' work. Many tests checked the same thing in
+different words. A sixth could go at once, and almost half fit into
+tables.
 
-## Baseline
+## Metrics
 
-| Metric           | `f39d600`  | `101d4a1`  | `3b41fb9`  | `d82ecbf`  |
-| ---------------- | ---------- | ---------- | ---------- | ---------- |
-| Source lines     | 5.5K       | 5.7K       | 6.8K       | 7.0K       |
-| Test lines       | 6.7K       | 7.5K       | 9.0K       | 9.4K       |
-| Test functions   | 331        | 370        | 447        | 459        |
-| Collected cases  | 473        | 525        | 616        | 630        |
-| Branch coverage  | 98%        | 98%        | 98%        | 98%        |
-| Wall time        | 28 to 31s  | 28s        | 35s        | 29s        |
-| 2 swap tests     | 20s        | 20s        | 20s        | 20s        |
-| `_edges.py`      | 842        | 945        | 1351       | 1390       |
-| `test_edges.py`  | 2239       | 2542       | 3260       | 3336       |
-| `__main__` lines | n/a        | 513        | 587        | 630        |
-| "Real record:"   | n/a        | 60         | 89         | 90         |
+| Metric           | `f39d600` | `101d4a1` | `3b41fb9` | `d82ecbf` | Done |
+| ---------------- | --------- | --------- | --------- | --------- | ---- |
+| Source lines     | 5.5K      | 5.7K      | 6.8K      | 7.0K      | 7.0K |
+| Test lines       | 6.7K      | 7.5K      | 9.0K      | 9.4K      | 7.3K |
+| Test functions   | 331       | 370       | 447       | 459       | 224  |
+| Collected cases  | 473       | 525       | 616       | 630       | 599  |
+| Branch coverage  | 98%       | 98%       | 98%       | 98%       | 99%  |
+| Wall time        | 28 to 31s | 28s       | 35s       | 29s       | 9s   |
+| 2 swap tests     | 20s       | 20s       | 20s       | 20s       | 1s   |
+| `edges.py`       | 842       | 945       | 1351      | 1390      | 460  |
+| `test_edges.py`  | 2239      | 2542      | 3260      | 3336      | 1010 |
+| `__main__` lines | n/a       | 513       | 587       | 630       | 405  |
+| "Real record:"   | n/a       | 60        | 89        | 90        | 11   |
 
-`_edges.py` and `test_edges.py` are still the biggest source and test
-files. "Real record:" counts hits in `test_edges.py`.
+"Done" is `main` once phase 4 landed. The collected cases include the
+structure test's 59. "Real record:" counts hits in `test_edges.py`.
+At `d82ecbf`, 85 of the 246 commits that touched `etl/tests` were
+`fix:` commits.
 
-85 of the 246 commits that touch `etl/tests` are `fix:` commits.
+## Outcome
 
-## Re-check at `d82ecbf` (v0.6.1)
+Each finding in Part 1 is fixed, apart from the follow-up at the end
+of this section:
 
-Nine commits touched `etl/` after `3b41fb9`. Two matter here:
-`e4157d5` links each zh character to the words its Compounds list
-names, and `bbcc907` removes the count drift gate. The rest add a log
-file per run, a dense `pick_rank` to `pickable_term`, and dependency
-bumps. None of the plan's steps has been done.
+- P1 and P5: the dump stage lives in `dump.py`, the file rules in
+  `datafiles.py`, and the crosscheck loop in `crosscheck/check.py`.
+  `__main__.py` keeps argparse, usage errors, log setup, and printing.
+- P2 and P9: no file name starts with `_`, and no `_name` crosses a
+  file, tests included.
+- P3 and P4: `normalize/templates.py` holds one template catalog.
+  Sense edges moved to `forms.py`, affix rules to `affix.py`, and term
+  string cleanup to `terms.py`.
+- P6: the dead code and unused fixtures are gone. The TS copy of
+  `REL_TYPE_LABELS` is now the only one.
+- P7: the swap SQL is built at call time, so the swap tests take about
+  1s. The no-language returns are still silent (see below).
+- P8: the language rules live in `normalize/scripts/`. The Hanja copies
+  point to each other, and one `load_edges` test follows a Hanja
+  through all of them. The merge's Hanja joins run only for `alt_form`
+  edges.
+- P10: every file reads from its helpers down to its entry point.
 
-Still accurate:
+`tests/test_structure.py` checks function order, file-private names,
+file names, package boundaries, and language literals. Each check has
+a fixture row that breaks its rule.
 
-- All of P6 is still present. Five of the six unused fixtures have no
-  reference. `absquatulate` appears in `test_edges.py`, so check it
-  before deleting.
-- All of P7 still holds. Its line numbers are updated below.
-- Every Appendix A CUT test still exists, except
-  `test_scope_follows_scope_families`, which full-dump-scope deleted.
-- Underscore names cross module lines 44 times. `_normalize.py` now
-  imports `_COMPOUNDS_LIST_LANGUAGE` from `_edges.py`, in place of a
-  name that went.
-- Crosscheck sampling (`_sample_headwords`, `_miss_marker`) still
-  lives in `__main__.py`, so the move to `check_trees()` in P1 is
-  bigger than the first review said.
+Where the result differs from the target:
 
-Overtaken:
+- `__main__.py` is 405 lines, not about 250. argparse takes about 115.
+- `test_cli.py` is 642 lines, not about 400.
+- The language literal check has no allowlist, since no generic module
+  needed one.
 
-- The drift gate is gone, and with it `MAX_COUNT_DRIFT`, the
-  `check_drift` argument, and two tests in `test_finalize.py`. One of
-  them was the MOVE `test_drift_gate_skips_when_public_*`, so Appendix C
-  has 11 rows now. The unknown-language gate remains, so
-  `test_failed_gate_leaves_public_untouched` still has a gate to test.
-- `--skip-sanity-gate` went before `3b41fb9`, along with
-  `test_load_passes_the_gate_flag` and `test_all_passes_the_gate_flag`.
-  Appendix B no longer lists them.
-- Full-dump-scope renamed `test_strip_rule_in_a_module_is_skipped` to
-  `test_strip_rule_in_a_module_keeps_the_probed_marks`.
-- `ARCHITECTURE.md` names `_IGNORED_TEMPLATES` at line 228 now.
-
-New since `3b41fb9`:
-
-- 14 test functions were added and 2 removed. Appendix E gives each new
-  one a verdict. Appendix F sorts the 83 added between `101d4a1` and
-  `3b41fb9`.
-- The zh Compounds list is a new language rule, split over two files:
-  `_edges_from_compounds_list` in `_edges.py`, and `_redirect_end`,
-  `_listed_compounds`, and the zh redirect and citation tracking in
-  `normalize()`. P8 covers it.
-- Hanja and zh Compounds edges now share `anchor_on_src`. The merge's
-  two Hanja section joins key on that flag alone, so they run for
-  Compounds edges too (see P8).
-- `_InflectionSpool` became a generic `_EdgeSpool`, keyed by
-  `_DEFERRED_REL_TYPES`. The plan needs no change for it.
-- `__main__.py` gained `--log-file`, `_open_log_file`, and `_run`. Log
-  setup is a CLI job, so it stays in `__main__`, but `main` and `_run`
-  now call four helpers defined below them (P10).
-- `REL_TYPE_LABELS` gained `CONTAINS`, added by hand in Python and in
-  `types.ts` in the same commit. That is the drift risk P6 names.
+Follow-up: the decision to count the silent no-language `return`s in
+the unmapped log was never carried out. The builders in
+`normalize/edges.py` still drop a template that names no language
+without a log line.
 
 ## Part 1: package layout
 
@@ -159,17 +141,16 @@ New since `3b41fb9`:
 Of its 630 lines, about 250 are argparse, usage errors, log setup,
 dispatch, and printing. The rest belongs elsewhere:
 
-| Function in `__main__`                  | Belongs in                  |
-| --------------------------------------- | --------------------------- |
-| `_served_dump_date`, `_ensure_raw_dump` | `dump.py` (see P5)          |
-| `_filter_dump`, `_write_entries`,       | `dump.py` (see P5)          |
-| `_ensure_filtered_dump`                 |                             |
-| `_default_edges` (mtime rules)          | `datafiles.py`              |
-| `_missing_fields_error` (sidecar check) | `datafiles.py`              |
-| `_local_dump_date` (raising wrapper)    | `datafiles.py`              |
-| `_crosscheck` loop (fetch, sleep, diff) | `crosscheck/`               |
-| `_sample_headwords`, `_miss_marker`     | `crosscheck/`               |
-| load, print, and breakdown              | one helper (two copies now) |
+| Function in `__main__`                                    | Belongs in                  |
+| --------------------------------------------------------- | --------------------------- |
+| `_served_dump_date`, `_ensure_raw_dump`                   | `dump.py` (see P5)          |
+| `_filter_dump`, `_write_entries`, `_ensure_filtered_dump` | `dump.py` (see P5)          |
+| `_default_edges` (mtime rules)                            | `datafiles.py`              |
+| `_missing_fields_error` (sidecar check)                   | `datafiles.py`              |
+| `_local_dump_date` (raising wrapper)                      | `datafiles.py`              |
+| `_crosscheck` loop (fetch, sleep, diff)                   | `crosscheck/`               |
+| `_sample_headwords`, `_miss_marker`                       | `crosscheck/`               |
+| load, print, and breakdown                                | one helper (two copies now) |
 
 This is the main reason `test_cli.py` runs to 1265 lines. About 20 CLI
 tests set file mtimes and run `main()` to reach a single branch of
@@ -263,8 +244,8 @@ The unused fixtures are `absquatulate`, `antidisestablishmentarianism`,
 `REL_TYPE_LABELS` claims to be the source for
 `web/src/lib/shared/types.ts`, but no test compares the two copies, and
 the web app is the only consumer. The proposal is to delete the Python
-copy and make the TS copy canonical. That touches `web/`, so it is an
-open decision below.
+copy and make the TS copy canonical. That touches `web/`, so the owner
+decided it (see "Decisions").
 
 ### P7. Smaller issues
 
@@ -399,16 +380,11 @@ About 80% of in-file dependencies read helpers first, with the entry
 point last. That is the house convention, but 14 files break it, and six
 break it inside one file.
 
-| Pattern                       | Files                                |
-| ----------------------------- | ------------------------------------ |
-| Helpers first (the convention)| `_snapshot`, `_fetch`, `_inline`,    |
-|                               | `_nodes`, `_terms`, `datafiles`,     |
-|                               | `model`, `_finalize`                 |
-| Public function first         | `kaikki`, `_sources`, `_load`,       |
-|                               | `_swap`, `parse`, `_sections`,       |
-|                               | `_wiktextract`, `__main__.main`      |
-| Mixed in one file             | `_normalize`, `_merge`, `edgefile`,  |
-|                               | `_staging`, `_registry`, `_edges`    |
+| Pattern                        | Files                                                                                         |
+| ------------------------------ | --------------------------------------------------------------------------------------------- |
+| Helpers first (the convention) | `_snapshot`, `_fetch`, `_inline`, `_nodes`, `_terms`, `datafiles`, `model`, `_finalize`       |
+| Public function first          | `kaikki`, `_sources`, `_load`, `_swap`, `parse`, `_sections`, `_wiktextract`, `__main__.main` |
+| Mixed in one file              | `_normalize`, `_merge`, `edgefile`, `_staging`, `_registry`, `_edges`                         |
 
 In the mixed files the entry point sits in the middle. `_lemma_page`
 comes before `normalize` in `_normalize.py`, but `_log_self_loops` and
@@ -427,31 +403,13 @@ Rule for every file:
 
 Files with real problems:
 
-| File             | Problem                                         |
-| ---------------- | ----------------------------------------------- |
-| `__main__.py`    | `main` sits at line 212. It and `_run` call     |
-|                  | `_open_log_file`, `_run`, `_resolve_usage`, and |
-|                  | `_dispatch`, all defined below them. The dump   |
-|                  | functions sit at 59, 331, 342, 362, 396, 426,   |
-|                  | and 454, with parser, `main`, and edge-file     |
-|                  | logic between them. The print helpers (88 to    |
-|                  | 96) sit far from `_run_all` (547), their only   |
-|                  | user.                                           |
-| `_edges.py`      | About 430 lines of tables come first.           |
-|                  | `_HANJA_TAG`, `_COMPOUNDS_LIST_LANGUAGE`, and   |
-|                  | `_ALT_FORM_BLOCKED_TAGS` sit about 900 lines    |
-|                  | above their first use, and                      |
-|                  | `_GENDER_LABEL` sits mid-file. The form-of      |
-|                  | builders use sense checks defined below them.   |
-|                  | The root builders are split between lines 662   |
-|                  | and 1015 to 1047. `_unmapped_relation_names`    |
-|                  | is a log helper sitting among the builders.     |
-| `_terms.py`      | Three concerns are interleaved: string cleanup, |
-|                  | language-prefix parsing, and affix logic.       |
-| `_registry.py`   | `Registry` comes first and uses three helpers   |
-|                  | defined below it.                               |
-| `_wiktextract.py`| `_section_of`, `_struct_in`, and `_paths_under` |
-|                  | sit away from the only code that uses them.     |
+| File              | Problem                                                                                                                                                                                                                                                                                                                                                                                     |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `__main__.py`     | `main` sits at line 212. It and `_run` call `_open_log_file`, `_run`, `_resolve_usage`, and `_dispatch`, all defined below them. The dump functions sit at 59, 331, 342, 362, 396, 426, and 454, with parser, `main`, and edge-file logic between them. The print helpers (88 to 96) sit far from `_run_all` (547), their only user.                                                        |
+| `_edges.py`       | About 430 lines of tables come first. `_HANJA_TAG`, `_COMPOUNDS_LIST_LANGUAGE`, and `_ALT_FORM_BLOCKED_TAGS` sit about 900 lines above their first use, and `_GENDER_LABEL` sits mid-file. The form-of builders use sense checks defined below them. The root builders are split between lines 662 and 1015 to 1047. `_unmapped_relation_names` is a log helper sitting among the builders. |
+| `_terms.py`       | Three concerns are interleaved: string cleanup, language-prefix parsing, and affix logic.                                                                                                                                                                                                                                                                                                   |
+| `_registry.py`    | `Registry` comes first and uses three helpers defined below it.                                                                                                                                                                                                                                                                                                                             |
+| `_wiktextract.py` | `_section_of`, `_struct_in`, and `_paths_under` sit away from the only code that uses them.                                                                                                                                                                                                                                                                                                 |
 
 `_merge.py` is already in good order: its SQL constants appear in the
 order the merge runs them.
@@ -461,51 +419,48 @@ fails when a module-level function uses one defined below it. Ruff has
 no rule for this. Whether it lives as a test or a make target is an open
 decision. Class method order, test files, and `web/` were not checked.
 
-### Target layout
+### Layout
+
+The tree as it landed. It differs from the target the plan set in three
+places: `__main__.py` is longer, `crosscheck/` gained `check.py`, and
+`templates.py` holds `TemplateContext` while `unmapped_relation_names`
+stays in `edges.py`, which owns the dispatch table it reads.
 
 ```text
 etymyriad/
   __main__.py     argparse, usage errors, log setup, dispatch,
-                  printing (~250)
+                  printing (~405)
   config.py       constants, Config(database_url), redaction
   model.py        Term, EtymEdge, SectionClaim, RelType, MAX_SECTION
-  datafiles.py    paths, staged_path, is_current, current_edge_file,
-                  fields sidecar and its check, local_dump_date
-  dump.py         NEW: kaikki.py + parse.py + filter code from
-                  __main__ (served_dump_date, download_raw_dump
-                  with its retry and progress log, ensure_raw_dump,
-                  stream_entries, filter_dump with its dropped
-                  language log, ensure_filtered_dump), ~380 lines
+  datafiles.py    paths, staged_path, current_edge_file, cited dump
+                  date, fields sidecar and its check
+  dump.py         served date, raw dump download with retry and
+                  progress log, stream_entries, filter_dump,
+                  ensure_raw_dump, ensure_filtered_dump
   edgefile.py     unchanged
   languages/      no file prefixes; minus canonical_code and
-                  get_language_set; gains PROTO_LANG_SUFFIX; keeps
-                  membership.py
+                  get_language_set; keeps membership.py
   normalize/      no file prefixes
-    pipeline.py     was _normalize.py: stream facade, edge spool,
-                    lemma page match, self-loop and unmapped logs
-    templates.py    NEW: one name -> (shape, rel_type) catalog for
-                    generic templates, etymon codes, implied-language
-                    table, ignored set, unmapped_relation_names
-    edges.py        generic template builders and dispatch only
-    forms.py        NEW: form_of and alt_of edges, gender label trim,
-                    form-of sense checks (~100)
-    affix.py        NEW: affix/surf/confix dash rules from terms
-    terms.py        string cleanup from _terms.py + _nodes.py
-                    (term_of_entry, referenced_term, lang_and_term)
+    pipeline.py     stream facade, edge spool, lemma page match,
+                    self-loop and unmapped logs
+    templates.py    one name -> (shape, rel_type) catalog, etymon
+                    codes, name aliases, implied-language table,
+                    ignored set, TemplateContext
+    edges.py        generic builders, dispatch, unmapped_relation_names
+    forms.py        form_of and alt_of edges, gender label trim
+    affix.py        affix, surf, and confix dash rules
+    terms.py        string cleanup and Term builders, length folding
     inline.py       unchanged
-    sections.py     unchanged, minus hanja_readings
-    wiktextract.py  unchanged; the form-of check becomes a property
-                    on the sense model
-    scripts/        NEW: per-language rules (P8)
-      cjk.py          ja, ko, vi, zh, ltc, och builders, Hanja
-                      form-of, hanja_readings, Compounds list
-                      builder and its stream-end filter
+    sections.py     section claims; hanja_readings moved out
+    wiktextract.py  dump Structs; is_form_of is a sense property
+    scripts/
+      cjk.py          ja, ko, vi, zh, ltc, och builders, Hanja form-of,
+                      hanja_readings, zh Compounds builder and filter
       roots.py        root box and root category builders
-      korean_works.py data, moved from normalize/
-  load/           no file prefixes; pipeline.py was _load.py; SQL
+      korean_works.py data
+  load/           no file prefixes; pipeline.py was _load.py; swap SQL
                   built at call time
-  crosscheck/     no file prefixes; gains check_trees(): the fetch,
-                  sleep, diff loop
+  crosscheck/     no file prefixes; check.py holds check_trees()
 ```
 
 Naming rule for the whole package: file names carry no underscore, and a
@@ -514,10 +469,10 @@ file only".
 Tests import from the package `__init__` where they can, and otherwise
 only names without an underscore.
 
-`dump.py` stays one flat module at about 380 lines. A `dump/` package
-would add files without a reader who needs them.
+`dump.py` stayed one flat module. A `dump/` package would add files
+without a reader who needs them.
 
-Left as they are:
+Left as they were:
 
 - The six files in `load/`. They map to pipeline steps; fixing the
   naming (P2) is enough.
@@ -586,40 +541,15 @@ lists every CUT test.
 
 ### Rules to keep the suite lean
 
-Step 0 added these to the TDD section of `CLAUDE.md` (`1c8126b`), lightly
-reworded, so new tests stop adding to the pile. Rule 8 there asks for a
-file per script or language, since `normalize/scripts/` arrives only in
-step 9:
-
-1. A bug fix adds a row, not a test. Add a new test function only when
-   the fix adds a new branch. Name the row after the real record
-   (`id="hrx-China"`) instead of retelling it in a docstring.
-2. Test at the entry point, except for dense string parsing. Edge
-   behavior goes through `_edges_from_entry` or `normalize()`. Load
-   behavior goes through `load_edges` and the final `public` tables.
-   String helpers with many input shapes (`lang_and_term`,
-   `section_of`) get their own table test.
-3. Don't restate a constant. The exceptions are mirrors across
-   artifacts: the SQL enum and `RelType`, and (new) the template
-   catalog and the ignore list.
-4. Don't test a library: argparse, httpx `raise_for_status`,
-   `json.loads`, or Postgres enforcing declared DDL.
-5. Upstream data gets invariants only. Keep "every dump code resolves"
-   and "drift aliases never shadow a live code". Drop "English has this
-   6-level hierarchy".
-6. Test a log only when it is a contract. The unmapped template log, DSN
-   redaction, and the dump download progress (the only feedback during
-   a long download) count. A progress log in each module gets one table
-   at most. Number formatting helpers get none.
-7. One-line docstrings. History belongs in git.
-8. Language-specific tests live next to their script module, not in a
-   generic test file.
+Step 0 added eight rules to the root `CLAUDE.md` (`1c8126b`) so new
+tests stopped adding to the pile while the cull ran. Step 13 moved them
+to `etl/CLAUDE.md`, which is now their only copy.
 
 ### Checks that must not lapse
 
-These results are checked only by a test the plan cuts or merges.
-Coverage won't flag their loss, so each ships in the same commit as that
-cut or merge. "Blind" means coverage.py can't see the branch at all,
+These results were checked only by a test the plan cut or merged.
+Coverage won't flag their loss, so each shipped in the same commit as
+that cut or merge. "Blind" means coverage.py can't see the branch at all,
 since it is a short-circuit inside one `if`.
 
 | Check                                 | Checked only by      | Lands with   |
@@ -636,10 +566,9 @@ Each cull commit names in its body what every deleted test asserted,
 and points to the surviving test that asserts it, or adds that row in
 the same commit.
 
-### Gaps nothing checks today
+### Gaps nothing checked
 
-These are new tests rather than replacements, so they can wait for
-Phase 2:
+Phase 2 added a test for each of these:
 
 - a diacritic stub with two real twins
 - a blank line in `stream_entries` and `read_edges`
@@ -647,9 +576,9 @@ Phase 2:
 - the unmapped log's `{{ety}}` stringified copy and inline keywords
 - `_lemma_page` for an unregistered language
 
-Step 0 found four more. For each, breaking the code fails no test,
-and the counts come from the filtered 2026-10-01 dump. Each row must
-land before Phase 3 moves the code it guards.
+Step 0 found four more. For each, breaking the code failed no test,
+and the counts come from the filtered 2026-10-01 dump. Each row landed
+before Phase 3 moved the code it guards.
 
 - An ltc `-` term with no template after it (261 entries, such as ja
   底, 文, and 井). Without the `not following` guard in
@@ -670,250 +599,63 @@ land before Phase 3 moves the code it guards.
 
 The `_has_term` guard in `_edges_from_ja_compound` (`_edges.py` line
 875) is also unchecked, and it is redundant: `_referenced_terms`
-already drops `""` and `"-"`. It changes the result only for an empty
-piece with a `linkto`, and none of the dump's 21 empty pieces has one.
-Step 9 deletes it rather than testing it.
+already drops `""` and `"-"`. It changed the result only for an empty
+piece with a `linkto`, and none of the dump's 21 empty pieces had one.
+Step 9 deleted it rather than testing it.
 
 ## Part 3: keeping the structure
 
-After Phase 3, nothing stops new code from drifting back. The rules
-above already slipped once: 44 underscore names cross files, and 14
-files break the house function order. Step 13 writes the rules down as
-agent instructions, and `tests/test_structure.py` checks the ones a
-machine can check.
+After Phase 3, nothing would stop new code from drifting back. The
+rules had already slipped once: 44 underscore names crossed files, and
+14 files broke the house function order. Step 13 wrote the rules down
+as agent instructions in `etl/CLAUDE.md`, and `tests/test_structure.py`
+checks the ones a machine can check.
 
 ### Where the instructions live
 
 `etl/CLAUDE.md`, with a three-line pointer in the root `CLAUDE.md`.
 Claude Code loads a nested `CLAUDE.md` only when it reads files under
 that directory. Long ETL rules there don't cost a session that only
-touches `web/`. Step 0's lean-suite rules move there in the same
+touches `web/`. Step 0's lean-suite rules moved there in the same
 commit, so every ETL rule lives in one file.
 
 ### Structure checks
 
-Five AST checks in one file, about 120 lines. A failing check is a
-failing test: fix the code, never the check. Each check reports the
-file, line, and rule it broke.
+Five AST checks in one file. A failing check is a failing test: fix the
+code, never the check. Each check reports the file, line, and rule it
+broke, and a fixture table shows each one failing on a module that
+breaks its rule.
 
-| Check                       | Fails when                                   |
-| --------------------------- | -------------------------------------------- |
-| function order (P10)        | a module-level function calls one below it   |
-| file-private names (P2)     | a file imports `_name` from another file     |
-| file names (P9)             | a module file name starts with `_`           |
-| package boundaries          | an import breaks the direction below, or     |
-|                             | reaches past another package's `__init__`    |
-| language literals (P8)      | a generic module compares `lang_code` to a   |
-|                             | literal or keys a table by language code     |
+| Check                   | Fails when                                                                                                           |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| function order (P10)    | a module-level function calls one below it                                                                           |
+| file-private names (P2) | a file imports `_name` from another file                                                                             |
+| file names (P9)         | a module file name starts with `_`                                                                                   |
+| package boundaries      | an import breaks the direction below, or reaches past another package's `__init__`                                   |
+| language literals (P8)  | a generic module compares a language to a code literal, or holds a table whose keys or values are all language codes |
 
-The language literal check needs an allowlist. Each entry names its
-file and the reason, such as the Hanja rule's SQL in `load/merge.py`.
-An entry without a reason fails the check.
+The plan gave the language literal check an allowlist. None was
+needed: no generic module names a language, and a template name such
+as `sa-com` is not a code. A future exception goes to the owner.
 
 Tests are exempt from the order and literal checks. They are not exempt
 from the private name check, since a test that imports `_name` pins a
 file's internals.
 
-### Draft of `etl/CLAUDE.md`
-
-Step 13 committed this text, matched to the landed layout, as
-`etl/CLAUDE.md`. That file is now the source; this draft is kept as the
-plan wrote it.
-
-```markdown
-# etl/CLAUDE.md
-
-Rules for writing code in `etl/`. They keep the layout from
-`docs/etl-refactor-plan.md`. `tests/test_structure.py` checks every rule
-marked (checked). A failing structure check is a failing test: fix the
-code, never the check or its allowlist.
-
-## Pick the module first
-
-Decide where code goes before you write it. Find the row that matches
-what you are adding.
-
-| You are adding                           | It goes in                    |
-| ---------------------------------------- | ----------------------------- |
-| a CLI flag, subcommand, usage error,     | `__main__.py`                 |
-| log setup, or printed summary            |                               |
-| logic a test could call without argv     | a library module, never       |
-|                                          | `__main__.py`                 |
-| a data file path, freshness rule, or     | `datafiles.py`                |
-| sidecar check                            |                               |
-| downloading, reading, or filtering the   | `dump.py`                     |
-| raw dump                                 |                               |
-| a change to the edge file format         | `edgefile.py`, reader and     |
-|                                          | writer in one commit          |
-| a graph type, relation, or field         | `model.py`, then the mirrors  |
-|                                          | listed in the root CLAUDE.md  |
-| a language fact: code, name, family,     | `languages/registry.json` via |
-| strip rule                               | `sync-languages`; drift goes  |
-|                                          | in `languages/aliases.py`     |
-| a template name and its relation         | one row in                    |
-|                                          | `normalize/templates.py`      |
-| a new template shape                     | a builder in                  |
-|                                          | `normalize/edges.py`, listed  |
-|                                          | in its dispatch               |
-| an edge from a sense (form_of, alt_of)   | `normalize/forms.py`          |
-| an affix, `{{surf}}`, or confix dash     | `normalize/affix.py`          |
-| rule                                     |                               |
-| cleanup of a term string                 | `normalize/terms.py`          |
-| a rule for one language or script        | `normalize/scripts/`          |
-| a filter that needs the whole stream     | a pure helper next to its     |
-|                                          | rule, called from             |
-|                                          | `normalize/pipeline.py`       |
-| a load step                              | the `load/` file for that     |
-|                                          | step; `load/pipeline.py` only |
-|                                          | runs the steps in order       |
-| a check against rendered Wiktionary      | `crosscheck/`                 |
-
-If no row fits, stop and ask the owner before you add a module. Never
-add `utils.py`, `helpers.py`, `common.py`, or a module named for a
-pattern instead of its job.
-
-## Package boundaries (checked)
-
-Imports point one way. A package may import only what its row lists.
-
-| Package or module | May import                                     |
-| ----------------- | ---------------------------------------------- |
-| `datafiles`       | nothing from etymyriad                         |
-| `model`           | nothing from etymyriad                         |
-| `config`          | `datafiles`                                    |
-| `edgefile`        | `config`, `datafiles`, `model`                 |
-| `languages/`      | `config`, `model`                              |
-| `normalize/`      | `config`, `model`, `languages`                 |
-| `dump`            | `config`, `datafiles`, `languages`,            |
-|                   | `normalize`                                    |
-| `load/`           | `config`, `model`, `languages`                 |
-| `crosscheck/`     | `config`, `model`, `languages`, `normalize`    |
-| `__main__`        | any of the above                               |
-
-- `load/` never imports `normalize/`. The edge file is the only bridge
-  between them, so the two stages can run on different days.
-- Outside a package, import only from its `__init__`, never from a
-  module inside it.
-- A package's `__init__` re-exports the names other packages use, and
-  nothing else. Add an export only with a caller outside the package.
-- A new import that this table does not allow needs the owner's
-  approval and a new row here, never a quiet edit to the check.
-
-## Names say who may use them
-
-- No module file name starts with `_`. (checked)
-- `_name` means "this file only". (checked)
-- When a sibling file needs a `_name`, drop the underscore and give it
-  a name that says what it is. Never import `_name` from another file,
-  and never add an alias to dodge the check.
-- A name is public inside its package once a sibling uses it. Whether
-  other packages may use it is up to the package `__init__`.
-- Prefer a long, exact name to a short one: `referenced_term_key`, not
-  `ref_key`.
-
-## Language rules stay in one place (checked)
-
-- Generic modules never name a language. Comparing `lang_code` to a
-  literal, or keying a table by language code, belongs in
-  `normalize/scripts/` or the registry.
-- `normalize/scripts/` holds one module per script family: `cjk.py`
-  (ja, ko, vi, zh, ltc, och) and `roots.py` (root boxes and
-  categories). Put a new rule in the module whose script it shares. Add
-  a module only for a script none of them covers, and ask first.
-- `normalize/edges.py` lists every script builder by name in its
-  dispatch table. Do not add self-registering handlers, decorators, or
-  a plugin registry.
-- A data table for one language (such as `korean_works.py`) is its own
-  module inside `scripts/`, with no logic in it.
-- A stream-wide rule for one language (such as the zh Compounds
-  redirect filter) keeps its logic in its script module. The pipeline
-  only collects what the rule needs while it streams, then calls it.
-- The Hanja rule has copies that cannot share a module: the script
-  builder, `hanja_readings`, the merge SQL, and the `anchor_on_src`
-  column. Each carries a one-line comment naming the others. Change
-  all of them in one commit, and keep the `load_edges` test that
-  follows a Hanja through all four passing.
-- The structure check's allowlist names each generic file allowed a
-  language literal, with the reason. Adding an entry needs the
-  owner's approval.
-
-## One template catalog
-
-- `normalize/templates.py` holds the one catalog from template name to
-  shape and relation, the etymon codes, the implied-language table,
-  and the ignored set.
-- Adding a template is one catalog row. If it has a new shape, it also
-  gets one builder. Never add a second set of template names anywhere.
-- A template that is known but has no ancestry goes in the ignored set,
-  so the unmapped template log stays a true list of what is unhandled.
-- Builders all take the same context argument.
-
-## `__main__.py` stays thin
-
-- It holds only argparse, usage errors (exit 2), log setup, dispatch,
-  and printing.
-- A command's function reads its arguments, calls one library function,
-  and prints the result. If it branches on files, dates, or data, that
-  branch belongs in a library module with its own test.
-- Never write into `args` while validating it. Return the resolved
-  values instead.
-- The file should stay near 250 lines. If a change pushes it well past
-  that, logic is leaking in.
-
-## Order inside a file (checked)
-
-1. Constants, types, helpers, then public functions. The entry point
-   comes last.
-2. A helper sits directly above its first caller. A helper several
-   callers share sits above the first of them.
-3. Group by topic, not by when the code was added.
-4. A constant sits directly above its first user. Tables that are the
-   module's data go at the top, or in their own module.
-
-## When a module grows
-
-- Past about 600 lines, or once a module does the work of two rows in
-  "Pick the module first", propose a split to the owner before adding
-  more. Do not split on your own initiative mid-feature.
-- When you move code, delete the old copy in the same commit. Leave no
-  re-export shim behind.
-- When you add, move, or rename a module, update the table in "Pick
-  the module first", the boundary table if imports change, and
-  `docs/ARCHITECTURE.md`, in the same commit.
-
-## Tests mirror the source
-
-- `src/etymyriad/<package>/<module>.py` is tested in
-  `tests/<package>/test_<module>.py`. Script rules are tested in
-  `tests/normalize/scripts/test_<module>.py`.
-- Tests import from the package `__init__`, or else names without an
-  underscore. (checked)
-- Lean-suite rules: (moved here from step 0's `CLAUDE.md` section)
-
-## Before you call ETL work done
-
-- [ ] `make etl-lint etl-ty etl-cov` passes, including
-      `tests/test_structure.py`.
-- [ ] Every new function sits in the module its row names.
-- [ ] No new `_name` crosses a file, and no new import breaks the
-      boundary table.
-- [ ] No generic module names a language.
-- [ ] Tables in this file match the code.
-```
-
 ## Plan
 
-Each step is one atomic commit or a short series, and the suite stays
-green throughout. Check coverage after each step with
+Each step was one atomic commit or a short series, and the suite
+stayed green throughout. Check coverage after each step with
 `COVERAGE_FILE=/tmp/etl-cov uv run pytest --cov --cov-branch`. Use a
 private coverage file, because parallel runs that share `.coverage`
 corrupt each other's data.
 
 ### Phase 0: freeze the target
 
-0. Done. Appendix F sorts the 83 tests added between `101d4a1` and
-   `3b41fb9`. No `etl/` commit landed after `d82ecbf`, so Appendices A
-   to E stand. The lean-suite rules are in `CLAUDE.md` (`1c8126b`).
+0. Sort the 83 tests added between `101d4a1` and `3b41fb9`
+   (Appendix F), and add the lean-suite rules to `CLAUDE.md`.
+
+Done (2026-12-01) in `1c8126b`.
 
 ### Phase 1: cut and delete
 
@@ -997,7 +739,8 @@ replaces.
 11. Reorder the functions of every file by the P10 rule, and add the
     order check as the first test in `tests/test_structure.py`.
 
-Done (2026-12-07): 26 commits on `refactor/etl-phase-3`, 582 cases
+Done (2026-12-07): 27 commits, fast-forwarded to `main` at `9c52ee5`,
+582 cases
 (540 plus 42 order checks), branch coverage still 99%, and a suite of
 about 8s. Where it differs from the plan:
 
@@ -1008,24 +751,23 @@ about 8s. Where it differs from the plan:
   needs the dispatch table's names and `templates.py` can't import
   `edges.py`. `templates.py` holds `TemplateContext` instead, because
   the script builders need it.
-- Template names that name a language but use a generic shape (such as
-  `sa-com`, `zh-l`, and `ltc-l`) stay rows in `templates.py`, beside
-  the implied-language table. Step 13's literal check needs allowlist
-  entries for them.
+- Template names that name a language but use a generic shape stay in
+  `templates.py`: `sa-com` in the catalog, `zh-l` and `ltc-l` in the
+  ignored set.
 - Crosscheck gained `crosscheck/check.py` for `check_trees`, and
   `sample_headwords` joined `report.py`.
 - Length folding moved to `normalize/terms.py`, since the pipeline and
   the zh Compounds filter both use it.
-- Tests still import five `_name`s: `_section_of`, `_LOAD_LOCK_KEY`,
+- Tests still imported five `_name`s: `_section_of`, `_LOAD_LOCK_KEY`,
   and the three staging SQL constants the two index tests read. Step
-  13's private name check will flag them.
+  13 made them public.
 
 ### Phase 4: docs and guards
 
 12. Update `docs/ARCHITECTURE.md`. Line 228 names `_IGNORED_TEMPLATES`
     in `normalize/_edges.py`. Update every file name it gives for the
     renames and splits above.
-13. Add `etl/CLAUDE.md` from the Part 3 draft, matched to the layout
+13. Add `etl/CLAUDE.md` from the Part 3 rules, matched to the layout
     Phase 3 actually landed, and move step 0's lean-suite rules into
     it. Point to it from the root `CLAUDE.md`. Add the four Part 3
     checks that step 11 did not, in `tests/test_structure.py` beside
@@ -1033,7 +775,8 @@ about 8s. Where it differs from the plan:
     module that breaks its rule, then run it against `src/`. Run the
     draft through the humanizer before committing.
 
-Done (2026-12-07): `docs/ARCHITECTURE.md` named only two stale files,
+Done (2026-12-07): 5 commits, `3b7c9b9` to `ad97c5e`.
+`docs/ARCHITECTURE.md` named only two stale files,
 and both are fixed. `etl/CLAUDE.md` holds the rules and the lean-suite
 rules, and the root `CLAUDE.md` points to it. `tests/test_structure.py`
 runs all five checks through one entry point, and a fixture table shows
@@ -1050,16 +793,16 @@ from the plan:
 - `config` may import nothing from etymyriad, since step 7 cut its
   `datafiles` import.
 
-Cutting comes first so the restructure has fewer tests to move. Folding
-comes before restructuring so each moved behavior has one table to
+Cutting came first so the restructure had fewer tests to move. Folding
+came before restructuring so each moved behavior had one table to
 update instead of five tests.
 
-### Open decisions
+### Decisions
 
-| Question                                    | Proposed default      |
+| Question                                    | Decision              |
 | ------------------------------------------- | --------------------- |
-| Delete Python `REL_TYPE_LABELS`; TS owns it | yes, done             |
-| Silent no-language `return`s in `_edges.py` | count them in the log |
+| Delete Python `REL_TYPE_LABELS`; TS owns it | yes                   |
+| Silent no-language `return`s in `_edges.py` | count them; not done  |
 | `Config` keeps only `database_url`          | yes                   |
 | Keep data facts in `test_registry_data.py`  | no, keep 2 invariants |
 | Move form_of/alt_of edges to `_forms.py`    | yes                   |
@@ -1073,8 +816,12 @@ update instead of five tests.
 | Gate the Hanja joins off Compounds edges    | yes, on `alt_form`    |
 | Where the ETL structure rules live          | `etl/CLAUDE.md`       |
 | Enforce the rules with structure checks     | yes, 5 AST checks     |
+| Allowlist for the language literal check    | none needed           |
 
 ## Appendix A: CUT list (70)
+
+The appendices record the verdict each test got in the review. Phases 1
+and 2 carried them out.
 
 `tests/normalize/test_edges.py` (17):
 
@@ -1436,42 +1183,6 @@ the `lang_and_term` rows are
 the only checks on `_terms.py` lines 139 to 141 and 173 to 174, so
 they move rather than go.
 
-## Handoff notes
-
-Context for whoever starts the refactor:
-
-- Start from a fresh branch off local `main`, not `origin/main`. Re-check
-  this plan against any `etl/` commits after `d82ecbf` first:
-  `git log d82ecbf..main -- etl/`. New tests need a verdict, and line
-  numbers outside P7, P8, and P10 have moved since `101d4a1`.
-- The 70 CUT tests, plus three that step 0 later kept as rows, were
-  deselected together in step 0, on `main` at
-  `6510ba2` (630 cases, 92 deselected). The only coverage lost is
-  `_registry.py` line 216 (`get_language_set`) and `_staging.py` lines
-  215 to 216 (a progress log line), as expected. If `etl/` has changed
-  since, re-run that check and compare per-module misses with a full run:
-
-  ```sh
-  cd etl
-  COVERAGE_FILE=/tmp/etl-cov uv run pytest --cov=etymyriad \
-    --cov-branch --cov-report=term-missing --deselect <test-id> ...
-  ```
-
-- The DB tests spawn their own Postgres through pytest-postgresql, using
-  `/usr/bin/pg_ctl`. They need no running local DB.
-- Ask the owner about the open decisions before step 2 (the
-  `REL_TYPE_LABELS` deletion) and step 8 (`Config.dump_path`).
-- `CLAUDE.md`'s TDD section mentions golden tests, but the ETL has none;
-  the closest is `crosscheck/test_tree.py`'s `wine` fixture. Adding a
-  golden corpus was considered and left out. The tables in Appendix B
-  pin the same behavior with less upkeep.
-- The project board (`gh project ... 4 --owner van-riper`) has one Task
-  item per phase, titled "ETL refactor phase N: ...". Set a phase's item
-  to In Progress when its work starts and Done when it ships, and keep
-  ticket IDs out of commit messages and code comments.
-- Subagents may help with the mechanical steps (1, 3, 5, 6, 11), but they must
-  not commit. Review and commit their work in the main session.
-
 ## Appendix D: tests added after f39d600 (56)
 
 Three are renames of tests the plan already sorted:
@@ -1480,15 +1191,12 @@ the two inflection tests now in "form to lemma page" (MERGE). The other
 53 split like this. Their MERGE groups are in Appendix B, the one CUT in
 Appendix A, and the one MOVE in Appendix C.
 
-| Verdict | Count | Tests                                             |
-| ------- | ----- | ------------------------------------------------- |
-| KEEP    | 11    | see below                                         |
-| MERGE   | 40    | G7 to G9; form to lemma page; self-loop; inline   |
-|         |       | modifiers; decoding; diacritic alias; undeclared  |
-|         |       | id; skipped dump lines; page title rule; strip    |
-|         |       | rule parsing                                      |
-| CUT     | 1     | `test_reads_an_edge_file_with_sorted_spaced_keys` |
-| MOVE    | 1     | `test_filter_writes_compact_utf8_lines`           |
+| Verdict | Count | Tests                                                                                                                                                        |
+| ------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| KEEP    | 11    | see below                                                                                                                                                    |
+| MERGE   | 40    | G7 to G9; form to lemma page; self-loop; inline modifiers; decoding; diacritic alias; undeclared id; skipped dump lines; page title rule; strip rule parsing |
+| CUT     | 1     | `test_reads_an_edge_file_with_sorted_spaced_keys`                                                                                                            |
+| MOVE    | 1     | `test_filter_writes_compact_utf8_lines`                                                                                                                      |
 
 KEEP:
 
@@ -1570,7 +1278,7 @@ Appendix B's strip rule parsing group.
 | MOVE    | 3     | Appendix C           |
 
 Deselecting these CUTs together with Appendix A's other 63 loses only
-the two spots the Handoff notes name.
+`get_language_set`'s line and a staging progress log line.
 
 KEEP:
 
