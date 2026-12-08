@@ -1,4 +1,4 @@
-"""Tests for resolving staged natural keys into the final tables."""
+"""Tests for resolving staged natural keys into the loaded graph."""
 
 import logging
 from pathlib import Path
@@ -7,15 +7,13 @@ from typing import LiteralString
 import psycopg
 import pytest
 
+from etymyriad.load import load_edges
 from etymyriad.load.merge import (
     _STAGE_ALIASES_SQL,
     _STAGE_SECTION_PICKS_SQL,
     _STAGE_TERM_KEYS_SQL,
-    MergeCounts,
-    merge_staged_data,
 )
 from etymyriad.load.schema import rebuild_schema, set_search_path_or_raise
-from etymyriad.load.staging import stage_items
 from etymyriad.model import (
     EtymEdge,
     GraphItem,
@@ -30,19 +28,12 @@ _SCHEMA = Path(__file__).resolve().parents[3] / "db" / "schema.sql"
 _EN_AQUA = Term("en", "aqua", senses=(Sense("noun", "water"),))
 
 
-def _merge(db_url: str, items: list[GraphItem]) -> MergeCounts:
-    with psycopg.connect(db_url, autocommit=True) as conn:
-        rebuild_schema(conn.cursor(), _SCHEMA.read_text(encoding="utf-8"))
-    _, codes = stage_items(db_url, items)
-    with psycopg.connect(db_url, autocommit=True) as conn:
-        cur = conn.cursor()
-        set_search_path_or_raise(cur, "loading")
-        return merge_staged_data(cur, codes, "2026-09-02")
+def _load(db_url: str, items: list[GraphItem]) -> None:
+    load_edges(db_url, items, dump_date="2026-09-02")
 
 
 def _rows(db_url: str, sql: LiteralString) -> list[tuple[object, ...]]:
     with psycopg.connect(db_url) as conn:
-        conn.execute("SET search_path TO loading")
         return conn.execute(sql).fetchall()
 
 
@@ -57,7 +48,7 @@ def test_variety_reference_merges_into_full_language_term(
         RelType.BORROWED,
         anchor="etymology_templates:0:bor",
     )
-    _merge(db_url, [real_la, via_variety])
+    _load(db_url, [real_la, via_variety])
     assert _rows(
         db_url,
         """
@@ -84,7 +75,7 @@ def test_real_entry_flag_beats_starred_variety_reference(
         RelType.DERIVED,
         anchor="etymology_templates:0:der",
     )
-    _merge(db_url, [real_la, starred])
+    _load(db_url, [real_la, starred])
     assert _rows(
         db_url,
         """
@@ -237,7 +228,7 @@ def test_stub_folds_into_its_one_twin(
     edges: list[tuple[str, str]],
 ) -> None:
     """A stub folds into its one twin; real entries and protos never fold."""
-    _merge(db_url, items)
+    _load(db_url, items)
     assert _graph(db_url) == (terms, edges)
 
 
@@ -253,7 +244,7 @@ def test_alias_folded_same_term_edge_is_dropped_and_logged(
         anchor="senses:0:form_of",
     )
     with caplog.at_level(logging.INFO):
-        _merge(db_url, [real, folded])
+        _load(db_url, [real, folded])
     assert _rows(db_url, "SELECT count(*) FROM edge") == [(0,)]
     assert "dropped same-term edges (1): la:aqua (1)" in caplog.text
 
@@ -316,7 +307,7 @@ def test_soft_redirect_folds_into_the_one_real_page_it_names(
     edges: list[tuple[str, str]],
 ) -> None:
     """A soft redirect folds a sense-less page into its one real target."""
-    _merge(db_url, items)
+    _load(db_url, items)
     assert _graph(db_url) == (terms, edges)
 
 
@@ -329,7 +320,7 @@ def test_sections_land_on_edge_and_sense(db_url: str) -> None:
         RelType.BORROWED,
         anchor="etymology_templates:0:bor",
     )
-    _merge(db_url, [edge])
+    _load(db_url, [edge])
     assert _rows(db_url, "SELECT src_section, dst_section FROM edge") == [
         (0, 2)
     ]
@@ -383,22 +374,22 @@ def test_duplicate_edges_keep_the_lowest_anchor(
     db_url: str, items: list[GraphItem], expected: list[tuple[object, ...]]
 ) -> None:
     """Duplicate edges collapse to the lowest anchor and its provenance."""
-    _merge(db_url, items)
+    _load(db_url, items)
     assert _rows(db_url, "SELECT anchor, src_variety_id FROM edge") == expected
 
 
-def test_unknown_language_edges_are_dropped_and_counted(
+def test_unknown_language_edges_are_counted_for_the_gate(
     db_url: str,
 ) -> None:
-    """Edges with an unregistered language are dropped and counted."""
+    """Edges with an unregistered language are counted, and the gate stops."""
     edge = EtymEdge(
         Term("zzz-notacode", "x"),
         _EN_AQUA,
         RelType.DERIVED,
         anchor="etymology_templates:0:der",
     )
-    counts = _merge(db_url, [edge])
-    assert counts == MergeCounts(staged_edges=1, unknown_language_edges=1)
+    with pytest.raises(RuntimeError, match="1 of 1 staged edges"):
+        _load(db_url, [edge])
     assert _rows(db_url, "SELECT count(*) FROM edge") == [(0,)]
 
 
@@ -482,7 +473,7 @@ def _src_sections(db_url: str) -> list[tuple[object, ...]]:
 
 def test_declared_id_names_the_ancestor_section(db_url: str) -> None:
     """A template's id picks the section that declares it."""
-    _merge(
+    _load(
         db_url,
         [
             _or_page(1),
@@ -496,7 +487,7 @@ def test_declared_id_names_the_ancestor_section(db_url: str) -> None:
 
 def test_listing_names_the_ancestor_section(db_url: str) -> None:
     """A section listing the descendant picks that section."""
-    _merge(
+    _load(
         db_url,
         [
             _or_page(2),
@@ -511,7 +502,7 @@ def test_listing_ignores_a_descendant_with_several_sections(
     db_url: str,
 ) -> None:
     """A listing can't say which of the descendant's sections it means."""
-    _merge(
+    _load(
         db_url,
         [
             SectionClaim(_or_page(1), listed=Term("en", "nor")),
@@ -523,7 +514,7 @@ def test_listing_ignores_a_descendant_with_several_sections(
 
 def test_claims_in_two_sections_name_none(db_url: str) -> None:
     """An id or listing that two sections state stays unresolved."""
-    _merge(
+    _load(
         db_url,
         [
             SectionClaim(_or_page(1), wiktionary_id="conj"),
@@ -538,7 +529,7 @@ def test_claims_in_two_sections_name_none(db_url: str) -> None:
 
 def test_declared_id_beats_a_listing(db_url: str) -> None:
     """The template's own id outranks the ancestor page's lists."""
-    _merge(
+    _load(
         db_url,
         [
             SectionClaim(_or_page(2), wiktionary_id="conj"),
@@ -551,7 +542,7 @@ def test_declared_id_beats_a_listing(db_url: str) -> None:
 
 def test_duplicate_citation_takes_its_siblings_section(db_url: str) -> None:
     """A second citation of the ancestor from one section agrees."""
-    _merge(
+    _load(
         db_url,
         [
             SectionClaim(_or_page(3), wiktionary_id="gold"),
@@ -596,7 +587,7 @@ def test_undeclared_id_is_logged(
 ) -> None:
     """An id no section of a homograph page declares shows up in the log."""
     with caplog.at_level(logging.INFO):
-        _merge(db_url, items)
+        _load(db_url, items)
     messages = [record.getMessage() for record in caplog.records]
     undeclared = "no section of the ancestor page declares"
     assert [message for message in messages if undeclared in message] == (
@@ -606,7 +597,7 @@ def test_undeclared_id_is_logged(
 
 def test_claims_create_no_terms(db_url: str) -> None:
     """A listed term no edge cites never becomes a node."""
-    _merge(
+    _load(
         db_url,
         [_EN_AQUA, SectionClaim(_or_page(1), listed=Term("fr", "or"))],
     )
@@ -669,7 +660,7 @@ def test_hanja_link_lands_on_the_hangul_section_naming_it(
     db_url: str, items: list[GraphItem], expected: list[tuple[str, int]]
 ) -> None:
     """An etymid, else a syllable reading, places a Hanja link's dst."""
-    _merge(db_url, items)
+    _load(db_url, items)
     assert (
         _rows(
             db_url,
@@ -682,7 +673,7 @@ def test_hanja_link_lands_on_the_hangul_section_naming_it(
 
 def test_dst_cited_edge_ignores_the_dst_pages_ids(db_url: str) -> None:
     """The dst page states its own section, so its ids never pick one."""
-    _merge(
+    _load(
         db_url,
         [
             _NOR_2,
@@ -721,7 +712,7 @@ def test_contains_edge_into_a_word_with_several_entries_loads(
         anchor="derived:2",
         anchor_on_src=True,
     )
-    _merge(db_url, [*word_sections, *claims, listing])
+    _load(db_url, [*word_sections, *claims, listing])
     assert _rows(
         db_url,
         "SELECT rel_type::text, src_section, dst_section, anchor,"
