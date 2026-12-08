@@ -7,7 +7,7 @@ from tests.normalize.entries import entry
 
 from etymyriad.model import Sense, Term
 from etymyriad.normalize import term_of_entry
-from etymyriad.normalize.nodes import _referenced_term
+from etymyriad.normalize.nodes import referenced_term
 from etymyriad.normalize.wiktextract import _section_of
 
 if TYPE_CHECKING:
@@ -133,7 +133,7 @@ def test_referenced_term_drops_its_annotation(
     raw_lang_code: str, raw_term: str, headword: str
 ) -> None:
     """A trailing "<...>" annotation and the space before it are dropped."""
-    assert _referenced_term(raw_lang_code, raw_term).headword == headword
+    assert referenced_term(raw_lang_code, raw_term).headword == headword
 
 
 @pytest.mark.parametrize(
@@ -165,12 +165,12 @@ def test_variety_reference_lands_on_the_full_language(
     raw_lang_code: str, raw_term: str, expected: Term
 ) -> None:
     """A variety files under its full language; oc-pro is no proto code."""
-    assert _referenced_term(raw_lang_code, raw_term) == expected
+    assert referenced_term(raw_lang_code, raw_term) == expected
 
 
 def test_referenced_unknown_proto_code_passes_through() -> None:
     """An unknown "-pro" code survives unchanged and stays reconstructed."""
-    term = _referenced_term("ine-grp-pro", "anḗr")
+    term = referenced_term("ine-grp-pro", "anḗr")
     assert term.lang_code == "ine-grp-pro"
     assert term.is_reconstructed
 

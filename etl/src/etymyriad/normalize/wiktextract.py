@@ -42,7 +42,7 @@ class _WiktextractFormOf(msgspec.Struct, omit_defaults=True):
 _TABLE_GLOSS_PREFIX = "More information"
 
 
-class _WiktextractSense(msgspec.Struct, omit_defaults=True):
+class WiktextractSense(msgspec.Struct, omit_defaults=True):
     """One raw entry's sense, as Wiktextract emits it.
 
     `senseid` holds the sense's {{senseid}} ids, prefixed
@@ -57,19 +57,19 @@ class _WiktextractSense(msgspec.Struct, omit_defaults=True):
     categories: list[str] = []
 
 
-class _WiktextractTemplate(msgspec.Struct, omit_defaults=True):
+class WiktextractTemplate(msgspec.Struct, omit_defaults=True):
     """One raw etymology_templates record, as Wiktextract emits it."""
 
     name: str = ""
     args: dict[str, str] = {}
 
 
-class _WiktextractLinkedTerm(msgspec.Struct, omit_defaults=True):
+class WiktextractLinkedTerm(msgspec.Struct, omit_defaults=True):
     """One Descendants or Derived terms item, as Wiktextract emits it."""
 
     word: str = ""
     lang_code: str = ""
-    descendants: list[_WiktextractLinkedTerm] = []
+    descendants: list[WiktextractLinkedTerm] = []
 
 
 class WiktextractEntry(msgspec.Struct, omit_defaults=True):
@@ -100,10 +100,10 @@ class WiktextractEntry(msgspec.Struct, omit_defaults=True):
     original_title: str = ""
     pos: str | None = None
     redirects: list[str] = []
-    senses: list[_WiktextractSense] = []
-    etymology_templates: list[_WiktextractTemplate] = []
-    descendants: list[_WiktextractLinkedTerm] = []
-    derived: list[_WiktextractLinkedTerm] = []
+    senses: list[WiktextractSense] = []
+    etymology_templates: list[WiktextractTemplate] = []
+    descendants: list[WiktextractLinkedTerm] = []
+    derived: list[WiktextractLinkedTerm] = []
     categories: list[str] = []
 
     @property

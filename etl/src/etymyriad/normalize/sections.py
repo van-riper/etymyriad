@@ -3,14 +3,14 @@
 from typing import TYPE_CHECKING
 
 from etymyriad.model import SectionClaim, Term
-from etymyriad.normalize.nodes import _referenced_term
+from etymyriad.normalize.nodes import referenced_term
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator
 
     from etymyriad.normalize.wiktextract import (
         WiktextractEntry,
-        _WiktextractLinkedTerm,
+        WiktextractLinkedTerm,
     )
 
 
@@ -30,7 +30,7 @@ def section_claims(entry: WiktextractEntry) -> Iterator[SectionClaim]:
     """
     if entry.section == 0:
         return
-    lang_code, headword = _referenced_term(entry.lang_code, entry.word).key
+    lang_code, headword = referenced_term(entry.lang_code, entry.word).key
     page = Term(lang_code, headword, section=entry.section)
 
     for wiktionary_id in _declared_ids(entry):
@@ -39,7 +39,7 @@ def section_claims(entry: WiktextractEntry) -> Iterator[SectionClaim]:
         yield SectionClaim(page, listed=listed)
     for derived in entry.derived:
         if derived.word:
-            listed = _referenced_term(entry.lang_code, derived.word)
+            listed = referenced_term(entry.lang_code, derived.word)
             yield SectionClaim(page, listed=listed)
     for reading in _hanja_readings(entry):
         yield SectionClaim(page, reading=reading)
@@ -90,7 +90,7 @@ def _declared_ids(entry: WiktextractEntry) -> Iterator[str]:
                 yield wiktionary_id
 
 
-def _descendants(items: Iterable[_WiktextractLinkedTerm]) -> Iterator[Term]:
+def _descendants(items: Iterable[WiktextractLinkedTerm]) -> Iterator[Term]:
     """Yield every term a nested Descendants list names, depth first.
 
     Yields:
@@ -98,5 +98,5 @@ def _descendants(items: Iterable[_WiktextractLinkedTerm]) -> Iterator[Term]:
     """
     for item in items:
         if item.lang_code and item.word:
-            yield _referenced_term(item.lang_code, item.word)
+            yield referenced_term(item.lang_code, item.word)
         yield from _descendants(item.descendants)

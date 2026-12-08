@@ -9,23 +9,23 @@ from etymyriad.model import EtymEdge, RelType, Term
 from etymyriad.normalize.inline import inline_relations
 from etymyriad.normalize.korean_works import KOREAN_WORK_LANGUAGES
 from etymyriad.normalize.nodes import (
-    _referenced_term,
-    _referenced_terms,
+    referenced_term,
+    referenced_terms,
     term_of_entry,
 )
 from etymyriad.normalize.terms import (
-    _AFFIX_HYPHEN_SIDE,
-    _affix_base_piece,
-    _affix_dash_convention,
-    _affix_family_lang_and_offset,
-    _affix_family_pieces,
-    _affix_piece_count,
-    _confix_dash,
-    _has_term,
-    _inline_id,
-    _lang_and_term,
-    _split_lang_codes,
-    _strip_inline_annotation,
+    AFFIX_HYPHEN_SIDE,
+    affix_base_piece,
+    affix_dash_convention,
+    affix_family_lang_and_offset,
+    affix_family_pieces,
+    affix_piece_count,
+    confix_dash,
+    has_term,
+    inline_id,
+    lang_and_term,
+    split_lang_codes,
+    strip_inline_annotation,
 )
 
 if TYPE_CHECKING:
@@ -33,8 +33,8 @@ if TYPE_CHECKING:
 
     from etymyriad.normalize.wiktextract import (
         WiktextractEntry,
-        _WiktextractSense,
-        _WiktextractTemplate,
+        WiktextractSense,
+        WiktextractTemplate,
     )
 
 # Wiktextract template name -> our relation type.
@@ -263,7 +263,7 @@ _HANJA_TAG = "hanja"
 
 # The one language whose characters' Derived terms lists are Compounds
 # lists, each item a word written with the character.
-_COMPOUNDS_LIST_LANGUAGE = "zh"
+COMPOUNDS_LIST_LANGUAGE = "zh"
 
 # Sense tags marking an alt_of record that names a shortened, symbolic or
 # transliterated form rather than a spelling variant of the same word.
@@ -508,8 +508,8 @@ def _etymon_groups(args: Mapping[str, str]) -> list[tuple[str, list[str]]]:
     while str(arg_index) in args:
         value = args[str(arg_index)]
         if value.startswith(":"):
-            groups.append((_strip_inline_annotation(value[1:]), []))
-        elif _has_term(value):
+            groups.append((strip_inline_annotation(value[1:]), []))
+        elif has_term(value):
             if not groups:
                 groups.append(("from", []))
             groups[-1][1].append(value)
@@ -540,8 +540,8 @@ def _edges_from_inline_chain(
         if rel_type is None:
             continue
         is_piece = rel_type in _PIECEWISE_REL_TYPES
-        srcs = _referenced_terms(relation.src_lang, relation.src_term)
-        dsts = _referenced_terms(relation.dst_lang, relation.dst_term)
+        srcs = referenced_terms(relation.src_lang, relation.src_term)
+        dsts = referenced_terms(relation.dst_lang, relation.dst_term)
         for dst in dsts:
             for src in srcs:
                 yield EtymEdge(
@@ -582,15 +582,15 @@ def _edges_from_etymon(
             continue
         is_pieces = len(raw_terms) > 1 and rel_type in _PIECEWISE_REL_TYPES
         for piece, raw_term in enumerate(raw_terms, start=1):
-            ancestor_lang, term = _lang_and_term(raw_term, entry_lang)
-            for src in _referenced_terms(ancestor_lang, term):
+            ancestor_lang, term = lang_and_term(raw_term, entry_lang)
+            for src in referenced_terms(ancestor_lang, term):
                 yield EtymEdge(
                     src=src,
                     dst=context.dst,
                     rel_type=rel_type,
                     anchor=context.anchor,
                     piece_order=piece if is_pieces else None,
-                    src_wiktionary_id=_inline_id(raw_term),
+                    src_wiktionary_id=inline_id(raw_term),
                 )
             yield from _edges_from_inline_chain(raw_term, entry_lang, context)
 
@@ -621,9 +621,9 @@ def _edges_from_directional(
     if not ancestor_lang:
         return
 
-    wiktionary_id = _inline_id(term) or args.get("id") or None
-    for lang in _split_lang_codes(ancestor_lang):
-        for src in _referenced_terms(lang, term):
+    wiktionary_id = inline_id(term) or args.get("id") or None
+    for lang in split_lang_codes(ancestor_lang):
+        for src in referenced_terms(lang, term):
             yield EtymEdge(
                 src=src,
                 dst=dst,
@@ -634,7 +634,7 @@ def _edges_from_directional(
 
 
 def _with_ltc_l_term(
-    args: dict[str, str], following: list[_WiktextractTemplate]
+    args: dict[str, str], following: list[WiktextractTemplate]
 ) -> dict[str, str]:
     """Fill a "-" Middle Chinese term from the {{ltc-l}} right after it.
 
@@ -652,7 +652,7 @@ def _with_ltc_l_term(
         follows.
     """
     term = args.get("3") or args.get("4", "")
-    if args.get("2") != "ltc" or _has_term(term):
+    if args.get("2") != "ltc" or has_term(term):
         return args
     if not following or following[0].name != "ltc-l":
         return args
@@ -688,12 +688,12 @@ def _edges_from_root(
         if match := _PARENTHESIZED_ROOT_ID.fullmatch(raw_term):
             raw_term, parenthesized_id = match["root"], match["id"]
         wiktionary_id = (
-            _inline_id(raw_term)
+            inline_id(raw_term)
             or args.get(f"id{root_number}")
             or (args.get("id") if root_number == 1 else None)
             or parenthesized_id
         )
-        for src in _referenced_terms(ancestor_lang, raw_term):
+        for src in referenced_terms(ancestor_lang, raw_term):
             yield EtymEdge(
                 src=src,
                 dst=dst,
@@ -721,7 +721,7 @@ def _edges_from_mention(
     if not lang_code:
         return
     raw_term = args.get("3") or args.get("2", "")
-    for src in _referenced_terms(lang_code, raw_term):
+    for src in referenced_terms(lang_code, raw_term):
         yield EtymEdge(
             src=src, dst=dst, rel_type=RelType.MENTION, anchor=anchor
         )
@@ -753,7 +753,7 @@ def _edges_from_single_source(
     if not lang_code:
         return
     for raw_term in raw_terms.split(","):
-        for src in _referenced_terms(lang_code, raw_term.strip()):
+        for src in referenced_terms(lang_code, raw_term.strip()):
             yield EtymEdge(src=src, dst=dst, rel_type=rel_type, anchor=anchor)
 
 
@@ -775,7 +775,7 @@ def _edges_from_implied_language(
         One edge from the named source, or none if it names no term.
     """
     raw_term = args.get(implied.term_arg, "")
-    for src in _referenced_terms(implied.lang_code, raw_term):
+    for src in referenced_terms(implied.lang_code, raw_term):
         yield EtymEdge(
             src=src, dst=dst, rel_type=implied.rel_type, anchor=anchor
         )
@@ -796,29 +796,29 @@ def _edges_from_affix_family(
 
     Yields:
         One edge per morpheme piece the template names. A piece's own
-        "lang:" prefix (see `_lang_and_term`) overrides the language
+        "lang:" prefix (see `lang_and_term`) overrides the language
         shared by the rest of the template's pieces.
     """
-    lang_code, offset = _affix_family_lang_and_offset(
+    lang_code, offset = affix_family_lang_and_offset(
         name, args, context.dst.lang_code
     )
     if not lang_code:
         return
 
     rel_type = TEMPLATE_REL_TYPES[name]
-    convention = _affix_dash_convention(name, args)
-    side = _AFFIX_HYPHEN_SIDE.get(convention)
-    piece_count = _affix_piece_count(args, offset)
-    base_piece = _affix_base_piece(convention, piece_count)
+    convention = affix_dash_convention(name, args)
+    side = AFFIX_HYPHEN_SIDE.get(convention)
+    piece_count = affix_piece_count(args, offset)
+    base_piece = affix_base_piece(convention, piece_count)
 
-    for piece, raw_term in _affix_family_pieces(args, offset):
+    for piece, raw_term in affix_family_pieces(args, offset):
         if convention == "confix":
-            dash = _confix_dash(piece, piece_count)
+            dash = confix_dash(piece, piece_count)
         else:
             dash = side if piece != base_piece else None
-        piece_lang, term = _lang_and_term(raw_term, lang_code)
-        wiktionary_id = _inline_id(raw_term) or args.get(f"id{piece}") or None
-        for src in _referenced_terms(piece_lang, term, dash):
+        piece_lang, term = lang_and_term(raw_term, lang_code)
+        wiktionary_id = inline_id(raw_term) or args.get(f"id{piece}") or None
+        for src in referenced_terms(piece_lang, term, dash):
             yield EtymEdge(
                 src=src,
                 dst=context.dst,
@@ -871,7 +871,7 @@ def _edges_from_ja_compound(
     piece_count = (max(positions, default=0) + 1) // 2
     for piece in range(1, piece_count + 1):
         lemma = args.get(str(2 * piece - 1), "")
-        if not _has_term(lemma):
+        if not has_term(lemma):
             continue
         linkto = args.get(f"linkto{piece}") or (
             args.get("linkto", "") if piece == 1 else ""
@@ -880,7 +880,7 @@ def _edges_from_ja_compound(
         target = _ja_link_target(lemma, reading, linkto)
         if target.startswith("w:"):
             continue
-        for src in _referenced_terms("ja", target):
+        for src in referenced_terms("ja", target):
             yield EtymEdge(
                 src=src,
                 dst=dst,
@@ -916,13 +916,13 @@ def _edges_from_sino_pieces(
             (args.get(str(position), "") for position in range(1, 10, 2)),
             start=1,
         )
-        if _has_term(piece)
+        if has_term(piece)
     ]
     if len(pieces) < 2:
         return
     for order, piece in pieces:
         target = piece.removeprefix("^").partition("(")[0].strip()
-        for src in _referenced_terms(lang_code, target):
+        for src in referenced_terms(lang_code, target):
             yield EtymEdge(
                 src=src,
                 dst=dst,
@@ -980,7 +980,7 @@ def _edges_from_ko_etym_native(
         One inherited edge from the attested form, if the call names one.
     """
     form = args.get("form") or args.get("2", "")
-    if not _has_term(form):
+    if not has_term(form):
         return
     language = _korean_attestation_language(args)
     if language is None:
@@ -1006,7 +1006,7 @@ def _edges_from_vi_etym_sino(
     if not any(args.get(mode) for mode in ("hv", "nat", "preMC")):
         yield from _edges_from_sino_pieces("vi", args, dst, anchor)
         return
-    for src in _referenced_terms("zh", args.get("1", "")):
+    for src in referenced_terms("zh", args.get("1", "")):
         yield EtymEdge(
             src=src, dst=dst, rel_type=RelType.DERIVED, anchor=anchor
         )
@@ -1034,7 +1034,7 @@ def _edges_from_root_box(
         (int(key), value) for key, value in args.items() if key.isdigit()
     )
     for _, raw_term in roots:
-        for src in _referenced_terms(lang_code, raw_term):
+        for src in referenced_terms(lang_code, raw_term):
             yield EtymEdge(
                 src=src,
                 dst=dst,
@@ -1081,7 +1081,7 @@ def _edges_from_root_categories(
         wiktionary_id = None
         if match := _PARENTHESIZED_ROOT_ID.fullmatch(root):
             root, wiktionary_id = match["root"], match["id"]
-        for src in _referenced_terms(entry.lang_code, root):
+        for src in referenced_terms(entry.lang_code, root):
             yield EtymEdge(
                 src=src,
                 dst=dst,
@@ -1124,9 +1124,9 @@ def _edges_from_form_of(
         if not _is_inflection_sense(sense):
             continue
         term = _TRAILING_GENDER_LABELS.sub("", sense.form_of[0].word)
-        if not _has_term(term) or any(char.isspace() for char in term):
+        if not has_term(term) or any(char.isspace() for char in term):
             continue
-        src = _referenced_term(dst.lang_code, term)
+        src = referenced_term(dst.lang_code, term)
         anchor = f"senses:{index}:form_of"
         yield EtymEdge(
             src=src,
@@ -1157,13 +1157,11 @@ def _edges_from_hanja_form_of(
         if not _is_form_of_sense(sense) or _HANJA_TAG not in sense.tags:
             continue
         for reading in sense.form_of[0].word.split("/"):
-            if not _has_term(reading) or any(
-                char.isspace() for char in reading
-            ):
+            if not has_term(reading) or any(char.isspace() for char in reading):
                 continue
             yield EtymEdge(
                 src=src,
-                dst=_referenced_term(src.lang_code, reading),
+                dst=referenced_term(src.lang_code, reading),
                 rel_type=RelType.ALT_FORM,
                 anchor=f"senses:{index}:form_of",
                 anchor_on_src=True,
@@ -1189,14 +1187,14 @@ def _edges_from_compounds_list(
     Yields:
         One contains edge per word a single zh character lists.
     """
-    if src.lang_code != _COMPOUNDS_LIST_LANGUAGE or len(src.headword) != 1:
+    if src.lang_code != COMPOUNDS_LIST_LANGUAGE or len(src.headword) != 1:
         return
     for index, listed in enumerate(entry.derived):
-        if not _has_term(listed.word):
+        if not has_term(listed.word):
             continue
         yield EtymEdge(
             src=src,
-            dst=_referenced_term(src.lang_code, listed.word),
+            dst=referenced_term(src.lang_code, listed.word),
             rel_type=RelType.CONTAINS,
             anchor=f"derived:{index}",
             anchor_on_src=True,
@@ -1225,17 +1223,17 @@ def _edges_from_alt_of(
         if _ALT_FORM_BLOCKED_TAGS.intersection(sense.tags):
             continue
         term = sense.alt_of[0].word
-        if not _has_term(term) or any(char.isspace() for char in term):
+        if not has_term(term) or any(char.isspace() for char in term):
             continue
         yield EtymEdge(
-            src=_referenced_term(dst.lang_code, term),
+            src=referenced_term(dst.lang_code, term),
             dst=dst,
             rel_type=RelType.ALT_FORM,
             anchor=f"senses:{index}:alt_of",
         )
 
 
-def _is_form_of_sense(sense: _WiktextractSense) -> bool:
+def _is_form_of_sense(sense: WiktextractSense) -> bool:
     """True if a sense points at a lemma rather than describing one.
 
     Args:
@@ -1247,7 +1245,7 @@ def _is_form_of_sense(sense: _WiktextractSense) -> bool:
     return "form-of" in sense.tags and bool(sense.form_of)
 
 
-def _is_inflection_sense(sense: _WiktextractSense) -> bool:
+def _is_inflection_sense(sense: WiktextractSense) -> bool:
     """True if a sense points at its lemma, not at a script form.
 
     A Hanja sense ("hanja form of 일") names the same word written in
@@ -1262,7 +1260,7 @@ def _is_inflection_sense(sense: _WiktextractSense) -> bool:
     return _is_form_of_sense(sense) and _HANJA_TAG not in sense.tags
 
 
-def _is_entirely_form_of(senses: list[_WiktextractSense]) -> bool:
+def _is_entirely_form_of(senses: list[WiktextractSense]) -> bool:
     """True if a page has no sense of its own, only forms of another.
 
     Some non-lemma pages (e.g. en "book" etymology 3, "simple past of
@@ -1281,7 +1279,7 @@ def _is_entirely_form_of(senses: list[_WiktextractSense]) -> bool:
     return bool(senses) and all(_is_inflection_sense(s) for s in senses)
 
 
-def _unmapped_relation_names(entry: WiktextractEntry) -> Iterator[str]:
+def unmapped_relation_names(entry: WiktextractEntry) -> Iterator[str]:
     """Yield each template name or etymon code with no mapping or ignore.
 
     Args:
@@ -1327,7 +1325,7 @@ _PLAIN_TEMPLATE_BUILDERS: dict[
 }
 
 
-def _edges_from_entry(entry: WiktextractEntry) -> Iterator[EtymEdge]:
+def edges_from_entry(entry: WiktextractEntry) -> Iterator[EtymEdge]:
     """Extract edges from one entry's etymology templates.
 
     Args:

@@ -9,7 +9,7 @@ language.
 
 from typing import NamedTuple
 
-from etymyriad.normalize.terms import _has_term, _split_lang_prefix
+from etymyriad.normalize.terms import has_term, split_lang_prefix
 
 # Excludes "id", "tr" and "ts": they are also language codes.
 _CHAIN_MODIFIERS = frozenset({"alt", "lit", "pos", "q", "ref", "t", "unc"})
@@ -89,7 +89,7 @@ def _resolve(spec: str, default_lang: str) -> tuple[str, str, str | None]:
         own), and the "<ety:...>" content, or None if there is none.
     """
     head, groups = _groups(spec)
-    lang_code, term = _split_lang_prefix(head, default_lang)
+    lang_code, term = split_lang_prefix(head, default_lang)
     chain = None
     for group in groups:
         if group.startswith("alt:") and not term:
@@ -119,7 +119,7 @@ def inline_relations(spec: str, default_lang: str) -> list[InlineRelation]:
     relations: list[InlineRelation] = []
     for position, child in enumerate(children, start=1):
         child_lang, child_term, _ = _resolve(child, lang_code)
-        if _has_term(term) and _has_term(child_term):
+        if has_term(term) and has_term(child_term):
             relations.append(
                 InlineRelation(
                     child_lang,

@@ -5,11 +5,11 @@ from typing import TYPE_CHECKING
 from etymyriad.languages import split_variety
 from etymyriad.model import Sense, Term
 from etymyriad.normalize.terms import (
-    _add_affix_dash,
-    _has_term,
-    _strip_inline_annotation,
-    _strip_star,
-    _strip_wiktextract_markers,
+    add_affix_dash,
+    has_term,
+    strip_inline_annotation,
+    strip_star,
+    strip_wiktextract_markers,
 )
 
 if TYPE_CHECKING:
@@ -33,8 +33,8 @@ def term_of_entry(entry: WiktextractEntry) -> Term:
         The term the entry describes.
     """
     lang_code, _ = split_variety(entry.lang_code)
-    raw_word = _strip_wiktextract_markers(entry.word)
-    headword, is_starred_or_proto = _strip_star(raw_word, lang_code)
+    raw_word = strip_wiktextract_markers(entry.word)
+    headword, is_starred_or_proto = strip_star(raw_word, lang_code)
     is_reconstructed = is_starred_or_proto or entry.is_reconstruction_page
     if entry.pos == _SOFT_REDIRECT_POS:
         targets = entry.redirects
@@ -54,7 +54,7 @@ def term_of_entry(entry: WiktextractEntry) -> Term:
     )
 
 
-def _referenced_term(
+def referenced_term(
     raw_lang_code: str, raw_term: str, dash: str | None = None
 ) -> Term:
     """Build the term an etymology template points at (the ancestor side).
@@ -71,19 +71,17 @@ def _referenced_term(
             "un-<id:reversive>").
         dash: "leading", "trailing", "both", or None: a positionally-
             implied dash to add to the headword if missing (see
-            `_add_affix_dash`).
+            `add_affix_dash`).
 
     Returns:
         The referenced term, filed under its full language with any
         etymology-only variety recorded separately.
     """
     language_code, variety_code = split_variety(raw_lang_code)
-    term = _strip_wiktextract_markers(_strip_inline_annotation(raw_term))
-    headword, is_reconstructed = _strip_star(
-        term, variety_code or language_code
-    )
+    term = strip_wiktextract_markers(strip_inline_annotation(raw_term))
+    headword, is_reconstructed = strip_star(term, variety_code or language_code)
     if dash is not None:
-        headword = _add_affix_dash(headword, dash)
+        headword = add_affix_dash(headword, dash)
     return Term(
         lang_code=language_code,
         headword=headword,
@@ -92,7 +90,7 @@ def _referenced_term(
     )
 
 
-def _referenced_terms(
+def referenced_terms(
     raw_lang_code: str, raw_term: str, dash: str | None = None
 ) -> list[Term]:
     """Build one referenced term per alternant a reference lists.
@@ -102,17 +100,17 @@ def _referenced_terms(
 
     Args:
         raw_lang_code: The ancestor's raw Wiktionary code (see
-            `_referenced_term`).
+            `referenced_term`).
         raw_term: The ancestor's term as written in the template.
-        dash: A positionally-implied dash (see `_referenced_term`).
+        dash: A positionally-implied dash (see `referenced_term`).
 
     Returns:
         One term per alternant that names a term, in order.
     """
     return [
-        _referenced_term(raw_lang_code, alternant, dash)
-        for alternant in _strip_inline_annotation(raw_term).split("//")
-        if _has_term(alternant)
+        referenced_term(raw_lang_code, alternant, dash)
+        for alternant in strip_inline_annotation(raw_term).split("//")
+        if has_term(alternant)
     ]
 
 
@@ -126,4 +124,4 @@ def referenced_term_key(raw_lang_code: str, raw_term: str) -> tuple[str, str]:
     Returns:
         The (language code, headword) pair that identifies the node.
     """
-    return _referenced_term(raw_lang_code, raw_term).key
+    return referenced_term(raw_lang_code, raw_term).key

@@ -12,9 +12,9 @@ from etymyriad.config import UNMAPPED_LOG_LIMIT
 from etymyriad.languages import resolve_language
 from etymyriad.model import RelType
 from etymyriad.normalize.edges import (
-    _COMPOUNDS_LIST_LANGUAGE,
-    _edges_from_entry,
-    _unmapped_relation_names,
+    COMPOUNDS_LIST_LANGUAGE,
+    edges_from_entry,
+    unmapped_relation_names,
 )
 from etymyriad.normalize.nodes import term_of_entry
 from etymyriad.normalize.sections import section_claims
@@ -207,7 +207,7 @@ def normalize(
 
     An entry with no recognized-ancestor template (e.g. clipping,
     unk/unc, cog/ncog/noncog, onom*) yields no edges from
-    `_edges_from_entry`; its own term and senses would otherwise never
+    `edges_from_entry`; its own term and senses would otherwise never
     reach the load step, since the loader derives every row it upserts
     from edge endpoints. Falling back to the entry's own term in that
     case is what keeps such an entry from silently vanishing.
@@ -265,16 +265,16 @@ def normalize(
     for entry in entries:
         own_term = term_of_entry(entry)
         pages.add(_length_folded(own_term.key))
-        is_listing_language = own_term.lang_code == _COMPOUNDS_LIST_LANGUAGE
+        is_listing_language = own_term.lang_code == COMPOUNDS_LIST_LANGUAGE
         if own_term.redirect_headword and is_listing_language:
             redirects[own_term.key] = own_term.redirect_headword
         edges: list[EtymEdge] = []
-        for edge in _edges_from_entry(entry):
+        for edge in edges_from_entry(entry):
             if edge.src.key == edge.dst.key:
                 self_loops[_self_loop_kind(edge)] += 1
             else:
                 edges.append(edge)
-        unmapped.update(_unmapped_relation_names(entry))
+        unmapped.update(unmapped_relation_names(entry))
 
         structural = [
             edge for edge in edges if edge.rel_type not in _DEFERRED_REL_TYPES
@@ -293,7 +293,7 @@ def normalize(
                 (edge.src.key, edge.dst.key)
                 for edge in edges
                 if edge.rel_type is not RelType.CONTAINS
-                and edge.src.lang_code == _COMPOUNDS_LIST_LANGUAGE
+                and edge.src.lang_code == COMPOUNDS_LIST_LANGUAGE
             )
 
     yield from _inflections_with_pages(

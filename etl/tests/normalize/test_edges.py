@@ -7,7 +7,7 @@ import pytest
 from tests.normalize.entries import entry, template
 
 from etymyriad.model import RelType, Term
-from etymyriad.normalize.edges import _edges_from_entry
+from etymyriad.normalize.edges import edges_from_entry
 
 if TYPE_CHECKING:
     from etymyriad.model import EtymEdge
@@ -37,12 +37,12 @@ UNIVERBATION = RelType.UNIVERBATION
 
 
 def _edges(record: WiktextractEntry) -> list[EtymEdge]:
-    return list(_edges_from_entry(record))
+    return list(edges_from_entry(record))
 
 
 def _project(record: WiktextractEntry, *fields: str) -> list[Any]:
     get = attrgetter(*fields)
-    return [get(edge) for edge in _edges_from_entry(record)]
+    return [get(edge) for edge in edges_from_entry(record)]
 
 
 @pytest.mark.parametrize(

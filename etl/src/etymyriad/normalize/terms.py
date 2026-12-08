@@ -19,7 +19,7 @@ _ALT_ANNOTATION_RE = re.compile(r"<alt:([^<>]*)>")
 _ID_ANNOTATION_RE = re.compile(r"<id:([^<>]*)>")
 
 
-def _strip_wiktextract_markers(raw: str) -> str:
+def strip_wiktextract_markers(raw: str) -> str:
     """Drop Wiktextract's internal PUA-A placeholder characters.
 
     Args:
@@ -31,7 +31,7 @@ def _strip_wiktextract_markers(raw: str) -> str:
     return _WIKTEXTRACT_MARKER_RE.sub("", raw)
 
 
-def _strip_star(raw: str, lang_code: str) -> tuple[str, bool]:
+def strip_star(raw: str, lang_code: str) -> tuple[str, bool]:
     """Strip a leading reconstruction star and flag reconstructed forms.
 
     Kaikki stores proto own-entries starless but references them with a
@@ -49,7 +49,7 @@ def _strip_star(raw: str, lang_code: str) -> tuple[str, bool]:
     return headword, is_starred or is_reconstructed_code(lang_code)
 
 
-def _strip_inline_annotation(raw: str) -> str:
+def strip_inline_annotation(raw: str) -> str:
     """Drop a trailing "<...>" annotation, e.g. "<id:away>" or "<unc>".
 
     Returns:
@@ -59,7 +59,7 @@ def _strip_inline_annotation(raw: str) -> str:
     return raw.split("<", 1)[0].strip()
 
 
-def _inline_id(raw: str) -> str | None:
+def inline_id(raw: str) -> str | None:
     """Return the id a "<id:...>" annotation gives a term, if any.
 
     Returns:
@@ -70,7 +70,7 @@ def _inline_id(raw: str) -> str | None:
     return (match.group(1).strip() or None) if match else None
 
 
-def _has_term(raw: str) -> bool:
+def has_term(raw: str) -> bool:
     """Whether a raw term argument names an actual attested term.
 
     Wiktionary editors write a literal "-" to assert a relation/language
@@ -88,7 +88,7 @@ def _has_term(raw: str) -> bool:
     return bool(raw.strip()) and raw != "-"
 
 
-def _add_affix_dash(headword: str, side: str) -> str:
+def add_affix_dash(headword: str, side: str) -> str:
     """Add a positionally-implied dash a bare affix morpheme is missing.
 
     {{suffix}}/{{suf}}/{{prefix}}/{{infix}} each glue one morpheme onto a
@@ -122,7 +122,7 @@ def _add_affix_dash(headword: str, side: str) -> str:
 _LANG_CODE_RE = re.compile(r"^[a-z][a-z0-9]+(-[A-Za-z0-9]+)*$")
 
 
-def _split_lang_prefix(stripped: str, default_lang: str) -> tuple[str, str]:
+def split_lang_prefix(stripped: str, default_lang: str) -> tuple[str, str]:
     """Split an unannotated term on its optional "lang:" prefix.
 
     Args:
@@ -141,7 +141,7 @@ def _split_lang_prefix(stripped: str, default_lang: str) -> tuple[str, str]:
     return default_lang, stripped
 
 
-def _lang_and_term(raw: str, default_lang: str) -> tuple[str, str]:
+def lang_and_term(raw: str, default_lang: str) -> tuple[str, str]:
     """Split a term that may carry an explicit "lang:" prefix.
 
     Strips any trailing "<...>" annotation first, since annotations (e.g.
@@ -165,15 +165,15 @@ def _lang_and_term(raw: str, default_lang: str) -> tuple[str, str]:
     Returns:
         The ancestor's language code and its unannotated term.
     """
-    lang_code, term = _split_lang_prefix(
-        _strip_inline_annotation(raw), default_lang
+    lang_code, term = split_lang_prefix(
+        strip_inline_annotation(raw), default_lang
     )
     if not term and (alt := _ALT_ANNOTATION_RE.search(raw)):
         term = alt.group(1)
     return lang_code, term
 
 
-def _split_lang_codes(raw: str) -> list[str]:
+def split_lang_codes(raw: str) -> list[str]:
     """Split a possibly comma-joined language-code argument.
 
     Wiktionary templates sometimes give a directional relation's ancestor
@@ -190,7 +190,7 @@ def _split_lang_codes(raw: str) -> list[str]:
     return [code.strip() for code in raw.split(",") if code.strip()]
 
 
-def _affix_family_pieces(
+def affix_family_pieces(
     args: dict[str, str], offset: int = 0
 ) -> Iterator[tuple[int, str]]:
     """Yield each present morpheme term of a same-language affix template.
@@ -199,14 +199,14 @@ def _affix_family_pieces(
     the Nth positional term when both are given. A missing or empty piece
     (a morpheme Wiktionary could not identify) is skipped, but still
     counts toward the piece number: a template's dash convention (see
-    `_AFFIX_HYPHEN_SIDE`) is positional on the *slot*, not on the
+    `AFFIX_HYPHEN_SIDE`) is positional on the *slot*, not on the
     surviving pieces' own order.
 
     Args:
         args: The template's raw argument mapping.
         offset: Extra positions to skip before args["2"]: 1 for a
             {{surf}} call carrying a leading "+type" flag (see
-            `_edges_from_entry`), 0 otherwise. "altN" is unaffected: it
+            `edges_from_entry`), 0 otherwise. "altN" is unaffected: it
             is 1-based per morpheme regardless of where the positional
             args start.
 
@@ -216,12 +216,12 @@ def _affix_family_pieces(
     piece = 1
     while str(piece + 1 + offset) in args:
         raw = args.get(f"alt{piece}") or args.get(str(piece + 1 + offset), "")
-        if _has_term(raw):
+        if has_term(raw):
             yield piece, raw
         piece += 1
 
 
-def _affix_piece_count(args: dict[str, str], offset: int = 0) -> int:
+def affix_piece_count(args: dict[str, str], offset: int = 0) -> int:
     """Count an affix-family template's total morpheme slots.
 
     Counts every slot from args["2"] on, including an empty one (a
@@ -231,7 +231,7 @@ def _affix_piece_count(args: dict[str, str], offset: int = 0) -> int:
     Args:
         args: The template's raw argument mapping.
         offset: Extra positions to skip before args["2"] (see
-            `_affix_family_pieces`).
+            `affix_family_pieces`).
 
     Returns:
         The total number of morpheme slots.
@@ -267,7 +267,7 @@ def _surf_type_flag_lang(flag: str, entry_lang: str) -> str | None:
     return entry_lang if rest and prefix == entry_lang else None
 
 
-def _affix_family_lang_and_offset(
+def affix_family_lang_and_offset(
     name: str, args: dict[str, str], entry_lang: str
 ) -> tuple[str, int]:
     """Resolve an affix-family template's language and its piece offset.
@@ -288,7 +288,7 @@ def _affix_family_lang_and_offset(
 
     Returns:
         The ancestor pieces' language code (possibly empty) and the
-        offset `_affix_piece_count`/`_affix_family_pieces` need.
+        offset `affix_piece_count`/`affix_family_pieces` need.
     """
     raw_arg1 = args.get("1", "")
     if name == "surf" and raw_arg1.startswith("+"):
@@ -300,11 +300,11 @@ def _affix_family_lang_and_offset(
 
 
 # Which side of an affix-family piece carries a positionally-implied dash
-# (see `_add_affix_dash`). {{affix}}/{{af}}/{{com}}/{{compound}} carry no
+# (see `add_affix_dash`). {{affix}}/{{af}}/{{com}}/{{compound}} carry no
 # such convention: a piece may be a prefix, root, or suffix in any
 # position, so editors must and do write the dash themselves. They are
 # absent from this table on purpose.
-_AFFIX_HYPHEN_SIDE: dict[str, str] = {
+AFFIX_HYPHEN_SIDE: dict[str, str] = {
     "prefix": "trailing",
     "suffix": "leading",
     "suf": "leading",
@@ -323,7 +323,7 @@ _SURF_FLAG_CONVENTIONS: dict[str, str] = {
 }
 
 
-def _affix_dash_convention(name: str, args: dict[str, str]) -> str:
+def affix_dash_convention(name: str, args: dict[str, str]) -> str:
     """Return the template name whose dash convention a call follows.
 
     Every affix-family template follows its own convention, except a
@@ -335,14 +335,14 @@ def _affix_dash_convention(name: str, args: dict[str, str]) -> str:
         args: The template's raw argument mapping.
 
     Returns:
-        A key for `_AFFIX_HYPHEN_SIDE`, `_affix_base_piece`, or "confix".
+        A key for `AFFIX_HYPHEN_SIDE`, `affix_base_piece`, or "confix".
     """
     if name != "surf":
         return name
     return _SURF_FLAG_CONVENTIONS.get(args.get("1", ""), name)
 
 
-def _confix_dash(piece: int, piece_count: int) -> str | None:
+def confix_dash(piece: int, piece_count: int) -> str | None:
     """Return the dash a {{confix}} piece implies by its position.
 
     A confix's first piece is a prefix and its last a suffix; a middle
@@ -362,7 +362,7 @@ def _confix_dash(piece: int, piece_count: int) -> str | None:
     return None
 
 
-def _affix_base_piece(name: str, piece_count: int) -> int:
+def affix_base_piece(name: str, piece_count: int) -> int:
     """Return the 1-based piece number exempt from the dash convention.
 
     {{prefix}}'s base (the word the prefix chain attaches to) is its
