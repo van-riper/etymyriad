@@ -5,7 +5,7 @@ restructure the first and cull the second. Reviewed at `a62787e`,
 re-checked against `f39d600` (v0.5.4, 2026-10-12), against `101d4a1`
 (v0.5.8, 2026-11-19), against `3b41fb9` (2026-11-22), and again against
 `d82ecbf` (v0.6.1, 2026-11-30). Steps 0 to 4 are done (2026-12-01),
-and steps 5 to 11 (2026-12-07). Phase 4 has not started.
+and steps 5 to 13 (2026-12-07). Every phase is done.
 
 Line numbers in P7, P8, P10, and the "Re-check at `d82ecbf`" section
 are current. Elsewhere in Part 1 and in the appendices they are as of
@@ -716,8 +716,9 @@ file's internals.
 
 ### Draft of `etl/CLAUDE.md`
 
-Step 13 commits this text after a humanizer pass. Names follow the
-target layout. Update the draft here if Phase 3 lands a different one.
+Step 13 committed this text, matched to the landed layout, as
+`etl/CLAUDE.md`. That file is now the source; this draft is kept as the
+plan wrote it.
 
 ```markdown
 # etl/CLAUDE.md
@@ -1031,6 +1032,23 @@ about 8s. Where it differs from the plan:
     the order check. Write each check failing first against a fixture
     module that breaks its rule, then run it against `src/`. Run the
     draft through the humanizer before committing.
+
+Done (2026-12-07): `docs/ARCHITECTURE.md` named only two stale files,
+and both are fixed. `etl/CLAUDE.md` holds the rules and the lean-suite
+rules, and the root `CLAUDE.md` points to it. `tests/test_structure.py`
+runs all five checks through one entry point, and a fixture table shows
+each one failing on a module that breaks its rule. Where it differs
+from the plan:
+
+- The language literal check has no allowlist. No generic module
+  compares a language to a literal or keys a table by code, and a
+  template name such as `sa-com` is not a code, so nothing needed an
+  entry.
+- The private name check covers tests too. Ruff's `PLC2701` skips
+  imports inside one package, so it could not do the job. The five
+  `_name`s tests imported lost their underscore.
+- `config` may import nothing from etymyriad, since step 7 cut its
+  `datafiles` import.
 
 Cutting comes first so the restructure has fewer tests to move. Folding
 comes before restructuring so each moved behavior has one table to
