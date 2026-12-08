@@ -369,7 +369,7 @@ def _language_rows(
     return sorted(languages.values()), sorted(varieties.values())
 
 
-def _merge_staged_data(
+def merge_staged_data(
     cursor: psycopg.Cursor, seen_codes: Iterable[str], dump_date: str
 ) -> MergeCounts:
     """Resolve staged rows into the final tables, inserting each once.

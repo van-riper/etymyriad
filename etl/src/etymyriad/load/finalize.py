@@ -40,19 +40,19 @@ _FILL_PICKABLE_TERMS_SQL = """
 """
 
 
-def _build_indexes(cursor: psycopg.Cursor) -> None:
+def build_indexes(cursor: psycopg.Cursor) -> None:
     """Build the keys and indexes the bulk merge deferred."""
     with logged_step("build indexes"):
         cursor.execute(_BUILD_INDEXES_SQL)
 
 
-def _fill_pickable_terms(cursor: psycopg.Cursor) -> None:
+def fill_pickable_terms(cursor: psycopg.Cursor) -> None:
     """Fill `pickable_term` with real, connected terms and index it."""
     with logged_step("fill pickable terms"):
         cursor.execute(_FILL_PICKABLE_TERMS_SQL)
 
 
-def _check_unknown_languages_or_raise(counts: MergeCounts) -> None:
+def check_unknown_languages_or_raise(counts: MergeCounts) -> None:
     """Refuse a load that dropped too many edges to unknown codes.
 
     A handful (one today) is a Wiktionary typo; more means the registry
@@ -76,7 +76,7 @@ def _check_unknown_languages_or_raise(counts: MergeCounts) -> None:
         raise RuntimeError(msg)
 
 
-def _vacuum_analyze(connection: psycopg.Connection) -> None:
+def vacuum_analyze(connection: psycopg.Connection) -> None:
     """Set hint bits and planner stats before the site reads the tables.
 
     VACUUM can't run inside a transaction, so each table is its own

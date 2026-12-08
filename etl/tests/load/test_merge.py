@@ -12,10 +12,10 @@ from etymyriad.load.merge import (
     _STAGE_SECTION_PICKS_SQL,
     _STAGE_TERM_KEYS_SQL,
     MergeCounts,
-    _merge_staged_data,
+    merge_staged_data,
 )
-from etymyriad.load.schema import _rebuild_schema, _set_search_path_or_raise
-from etymyriad.load.staging import _stage_items
+from etymyriad.load.schema import rebuild_schema, set_search_path_or_raise
+from etymyriad.load.staging import stage_items
 from etymyriad.model import (
     EtymEdge,
     GraphItem,
@@ -32,12 +32,12 @@ _EN_AQUA = Term("en", "aqua", senses=(Sense("noun", "water"),))
 
 def _merge(db_url: str, items: list[GraphItem]) -> MergeCounts:
     with psycopg.connect(db_url, autocommit=True) as conn:
-        _rebuild_schema(conn.cursor(), _SCHEMA.read_text(encoding="utf-8"))
-    _, codes = _stage_items(db_url, items)
+        rebuild_schema(conn.cursor(), _SCHEMA.read_text(encoding="utf-8"))
+    _, codes = stage_items(db_url, items)
     with psycopg.connect(db_url, autocommit=True) as conn:
         cur = conn.cursor()
-        _set_search_path_or_raise(cur, "loading")
-        return _merge_staged_data(cur, codes, "2026-09-02")
+        set_search_path_or_raise(cur, "loading")
+        return merge_staged_data(cur, codes, "2026-09-02")
 
 
 def _rows(db_url: str, sql: LiteralString) -> list[tuple[object, ...]]:
@@ -406,8 +406,8 @@ def test_alias_joins_match_on_the_headword(db_url: str) -> None:
     """No twin join falls back to every pair within a language."""
     with psycopg.connect(db_url, autocommit=True) as conn:
         cur = conn.cursor()
-        _rebuild_schema(cur, _SCHEMA.read_text(encoding="utf-8"))
-        _set_search_path_or_raise(cur, "loading")
+        rebuild_schema(cur, _SCHEMA.read_text(encoding="utf-8"))
+        set_search_path_or_raise(cur, "loading")
         cur.execute(_STAGE_TERM_KEYS_SQL)
         alias_select = _STAGE_ALIASES_SQL.split(" AS", 1)[1]
         plan = cur.execute(f"EXPLAIN {alias_select}").fetchall()
@@ -420,8 +420,8 @@ def test_section_picks_are_indexed_on_their_join_keys(db_url: str) -> None:
     """The edge merge probes the section picks by index, never by scan."""
     with psycopg.connect(db_url, autocommit=True) as conn:
         cur = conn.cursor()
-        _rebuild_schema(cur, _SCHEMA.read_text(encoding="utf-8"))
-        _set_search_path_or_raise(cur, "loading")
+        rebuild_schema(cur, _SCHEMA.read_text(encoding="utf-8"))
+        set_search_path_or_raise(cur, "loading")
         cur.execute(_STAGE_SECTION_PICKS_SQL)
     assert _rows(
         db_url,

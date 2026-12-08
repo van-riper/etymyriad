@@ -7,7 +7,7 @@ import pytest
 
 from etymyriad.load import load_edges
 from etymyriad.load.finalize import (
-    _check_unknown_languages_or_raise,
+    check_unknown_languages_or_raise,
 )
 from etymyriad.load.merge import MergeCounts
 from etymyriad.model import EtymEdge, RelType, Sense, Term
@@ -56,9 +56,9 @@ def test_pick_ranks_count_up_by_language_then_term_id(db_url: str) -> None:
 
 def test_unknown_language_share_gate() -> None:
     """More than 0.1% unknown-language edges refuses the load."""
-    _check_unknown_languages_or_raise(MergeCounts(10_000, 10))
+    check_unknown_languages_or_raise(MergeCounts(10_000, 10))
     with pytest.raises(RuntimeError, match="unknown language"):
-        _check_unknown_languages_or_raise(MergeCounts(10_000, 11))
+        check_unknown_languages_or_raise(MergeCounts(10_000, 11))
 
 
 def test_failed_load_keeps_public_and_drops_loading(db_url: str) -> None:

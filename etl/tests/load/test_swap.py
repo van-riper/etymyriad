@@ -7,8 +7,8 @@ import psycopg
 import psycopg.errors
 import pytest
 
-from etymyriad.load.schema import _TARGET_SCHEMA
-from etymyriad.load.swap import _swap_schemas
+from etymyriad.load.schema import LOADING_SCHEMA
+from etymyriad.load.swap import swap_schemas
 
 
 @pytest.mark.parametrize(
@@ -35,8 +35,8 @@ def test_swap_schemas_retries_a_lock_timeout(
     )
     sleeps_seconds: list[float] = []
     with psycopg.connect(db_url, autocommit=True) as connection:
-        connection.execute(f"CREATE SCHEMA {_TARGET_SCHEMA}")
-        connection.execute(f"CREATE TABLE {_TARGET_SCHEMA}.marker (gen int)")
+        connection.execute(f"CREATE SCHEMA {LOADING_SCHEMA}")
+        connection.execute(f"CREATE TABLE {LOADING_SCHEMA}.marker (gen int)")
         connection.execute("CREATE TABLE public.held (id int)")
         with psycopg.connect(db_url) as blocker:
             blocker.execute("LOCK TABLE public.held IN ACCESS EXCLUSIVE MODE")
@@ -48,7 +48,7 @@ def test_swap_schemas_retries_a_lock_timeout(
 
             monkeypatch.setattr(time, "sleep", _sleep)
             with outcome:
-                _swap_schemas(connection)
+                swap_schemas(connection)
         row = connection.execute(
             "SELECT relnamespace::regnamespace::text FROM pg_class"
             " WHERE relname = 'marker'"

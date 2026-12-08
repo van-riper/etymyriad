@@ -8,20 +8,20 @@ import psycopg
 
 from etymyriad.config import PROGRESS_LOG_INTERVAL
 from etymyriad.load.finalize import (
-    _build_indexes,
-    _check_unknown_languages_or_raise,
-    _fill_pickable_terms,
-    _vacuum_analyze,
+    build_indexes,
+    check_unknown_languages_or_raise,
+    fill_pickable_terms,
+    vacuum_analyze,
 )
-from etymyriad.load.merge import _merge_staged_data
+from etymyriad.load.merge import merge_staged_data
 from etymyriad.load.schema import (
-    _TARGET_SCHEMA,
-    _acquire_load_lock_or_raise,
-    _rebuild_schema,
-    _set_search_path_or_raise,
+    LOADING_SCHEMA,
+    acquire_load_lock_or_raise,
+    rebuild_schema,
+    set_search_path_or_raise,
 )
-from etymyriad.load.staging import _stage_items
-from etymyriad.load.swap import _swap_schemas
+from etymyriad.load.staging import stage_items
+from etymyriad.load.swap import swap_schemas
 from etymyriad.load.timing import logged_step
 
 if TYPE_CHECKING:
@@ -66,7 +66,7 @@ def load_edges(
         duplicates and edges that name an unknown language.
     """
     with psycopg.connect(database_url, autocommit=True) as lock_connection:
-        _acquire_load_lock_or_raise(lock_connection.cursor())
+        acquire_load_lock_or_raise(lock_connection.cursor())
 
         try:
             edge_count = _build_and_swap(
@@ -101,9 +101,9 @@ def _build_and_swap(
     """
     schema_sql = _SCHEMA_SQL_PATH.read_text(encoding="utf-8")
     with psycopg.connect(database_url, autocommit=True) as connection:
-        _rebuild_schema(connection.cursor(), schema_sql)
+        rebuild_schema(connection.cursor(), schema_sql)
 
-    count, seen_codes = _stage_items(database_url, edges, log_every=log_every)
+    count, seen_codes = stage_items(database_url, edges, log_every=log_every)
     if count == 0:
         msg = "refusing to swap an empty graph into public (0 items staged)"
         raise ValueError(msg)
@@ -111,22 +111,22 @@ def _build_and_swap(
 
     with psycopg.connect(database_url, autocommit=True) as connection:
         cursor = connection.cursor()
-        _set_search_path_or_raise(cursor, _TARGET_SCHEMA)
-        counts = _merge_staged_data(cursor, seen_codes, dump_date)
-        _check_unknown_languages_or_raise(counts)
-        _build_indexes(cursor)
-        _fill_pickable_terms(cursor)
-        _vacuum_analyze(connection)
+        set_search_path_or_raise(cursor, LOADING_SCHEMA)
+        counts = merge_staged_data(cursor, seen_codes, dump_date)
+        check_unknown_languages_or_raise(counts)
+        build_indexes(cursor)
+        fill_pickable_terms(cursor)
+        vacuum_analyze(connection)
         cursor.execute("SELECT count(*) FROM edge")
         (edge_count,) = cursor.fetchone() or (0,)
         with logged_step("swap schemas"):
-            _swap_schemas(connection)
+            swap_schemas(connection)
     return edge_count
 
 
 def _drop_loading_schema(database_url: str) -> None:
     with psycopg.connect(database_url, autocommit=True) as connection:
-        connection.execute(f"DROP SCHEMA IF EXISTS {_TARGET_SCHEMA} CASCADE")
+        connection.execute(f"DROP SCHEMA IF EXISTS {LOADING_SCHEMA} CASCADE")
 
 
 def _log_progress(count: int) -> None:

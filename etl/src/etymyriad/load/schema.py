@@ -5,8 +5,8 @@ import zlib
 import psycopg
 import psycopg.sql
 
-_TARGET_SCHEMA = "loading"
-_LIVE_SCHEMA = "public"
+LOADING_SCHEMA = "loading"
+LIVE_SCHEMA = "public"
 
 _LOAD_LOCK_KEY = zlib.crc32(b"etymyriad.load_edges")
 
@@ -58,7 +58,7 @@ _DROP_DEFERRED_INDEXES_SQL = """
 """
 
 
-def _set_search_path_or_raise(cursor: psycopg.Cursor, schema: str) -> None:
+def set_search_path_or_raise(cursor: psycopg.Cursor, schema: str) -> None:
     """Set search_path and confirm it actually took effect.
 
     A pooled connection (e.g. a transaction-pooling proxy) can route a
@@ -87,7 +87,7 @@ def _set_search_path_or_raise(cursor: psycopg.Cursor, schema: str) -> None:
         raise RuntimeError(msg)
 
 
-def _acquire_load_lock_or_raise(cursor: psycopg.Cursor) -> None:
+def acquire_load_lock_or_raise(cursor: psycopg.Cursor) -> None:
     """Take the reload's advisory lock, or fail fast if one's in flight.
 
     Two concurrent reloads would otherwise race on the same `loading`
@@ -108,7 +108,7 @@ def _acquire_load_lock_or_raise(cursor: psycopg.Cursor) -> None:
         raise RuntimeError(msg)
 
 
-def _rebuild_schema(cursor: psycopg.Cursor, schema_sql: str) -> None:
+def rebuild_schema(cursor: psycopg.Cursor, schema_sql: str) -> None:
     """Drop and recreate loading from schema.sql and defer its indexes.
 
     The five bulk-load-hostile indexes/constraint go immediately after,
@@ -121,9 +121,9 @@ def _rebuild_schema(cursor: psycopg.Cursor, schema_sql: str) -> None:
         cursor: Database cursor with an active connection.
         schema_sql: The DDL text from db/schema.sql to execute.
     """
-    cursor.execute(f"DROP SCHEMA IF EXISTS {_TARGET_SCHEMA} CASCADE")
-    cursor.execute(f"CREATE SCHEMA {_TARGET_SCHEMA}")
-    _set_search_path_or_raise(cursor, _TARGET_SCHEMA)
+    cursor.execute(f"DROP SCHEMA IF EXISTS {LOADING_SCHEMA} CASCADE")
+    cursor.execute(f"CREATE SCHEMA {LOADING_SCHEMA}")
+    set_search_path_or_raise(cursor, LOADING_SCHEMA)
     cursor.execute(psycopg.sql.SQL(schema_sql))  # ty: ignore[invalid-argument-type]
     cursor.execute(_STAGING_DDL_SQL)
     cursor.execute(_DROP_DEFERRED_INDEXES_SQL)

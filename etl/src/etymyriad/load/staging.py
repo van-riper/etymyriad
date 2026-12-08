@@ -8,7 +8,7 @@ import psycopg
 
 from etymyriad.config import PROGRESS_LOG_INTERVAL
 from etymyriad.languages import resolve_language
-from etymyriad.load.schema import _TARGET_SCHEMA
+from etymyriad.load.schema import LOADING_SCHEMA
 from etymyriad.model import EtymEdge, SectionClaim
 
 if TYPE_CHECKING:
@@ -149,7 +149,7 @@ def _codes_of(term: Term) -> tuple[str, ...]:
     return (term.lang_code, term.variety_code)
 
 
-def _stage_items(
+def stage_items(
     database_url: str,
     edges: Iterable[GraphItem],
     *,
@@ -189,13 +189,13 @@ def _stage_items(
         edge_conn.cursor() as edge_cur,
         claim_conn.cursor() as claim_cur,
         term_cur.copy(
-            f"COPY {_TARGET_SCHEMA}.stg_term ({term_cols}) FROM STDIN"
+            f"COPY {LOADING_SCHEMA}.stg_term ({term_cols}) FROM STDIN"
         ) as term_copy,
         edge_cur.copy(
-            f"COPY {_TARGET_SCHEMA}.stg_edge ({edge_cols}) FROM STDIN"
+            f"COPY {LOADING_SCHEMA}.stg_edge ({edge_cols}) FROM STDIN"
         ) as edge_copy,
         claim_cur.copy(
-            f"COPY {_TARGET_SCHEMA}.stg_section_claim ({claim_cols}) FROM STDIN"
+            f"COPY {LOADING_SCHEMA}.stg_section_claim ({claim_cols}) FROM STDIN"
         ) as claim_copy,
     ):
         for item in edges:

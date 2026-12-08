@@ -11,20 +11,20 @@ from etymyriad.config import (
     SWAP_RETRY_DELAYS_SECONDS,
 )
 from etymyriad.load.schema import (
-    _LIVE_SCHEMA,
-    _TARGET_SCHEMA,
+    LIVE_SCHEMA,
+    LOADING_SCHEMA,
 )
 
 _log = logging.getLogger(__name__)
 
 _SWAP_SCHEMAS_SQL = f"""
     SET LOCAL lock_timeout = '{SWAP_LOCK_TIMEOUT_SECONDS}s';
-    DROP SCHEMA {_LIVE_SCHEMA} CASCADE;
-    ALTER SCHEMA {_TARGET_SCHEMA} RENAME TO {_LIVE_SCHEMA};
+    DROP SCHEMA {LIVE_SCHEMA} CASCADE;
+    ALTER SCHEMA {LOADING_SCHEMA} RENAME TO {LIVE_SCHEMA};
 """
 
 
-def _swap_schemas(connection: psycopg.Connection) -> None:
+def swap_schemas(connection: psycopg.Connection) -> None:
     """Atomically replace `public` with `loading`, retrying lock timeouts.
 
     The old generation is dropped, not kept. Rollback is Neon's instant
