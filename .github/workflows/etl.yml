@@ -2,11 +2,6 @@ name: ETL
 
 on:
   workflow_dispatch:
-    inputs:
-      reason:
-        description: Why this reload is running (shows up in the run log)
-        required: false
-        default: ""
 
 permissions:
   contents: read
@@ -17,7 +12,7 @@ concurrency:
 
 jobs:
   reload:
-    name: parse, normalize, load into Neon
+    name: reload into Neon
     runs-on: ubuntu-latest
     timeout-minutes: 180
     defaults:
@@ -33,12 +28,6 @@ jobs:
 
       - name: Install dependencies
         run: uv sync
-
-      # Wiktionary adds language codes between dumps, and filter,
-      # normalize, and load all resolve codes through this snapshot.
-      # Not committed back: the next manual sync-languages does that.
-      - name: Refresh the language registry
-        run: uv run etymyriad sync-languages
 
       # No exact key is known before the fetch, so restore the newest
       # cached dump by prefix. fetch-dump downloads a newer one only if
@@ -77,21 +66,8 @@ jobs:
           uv run etymyriad filter
           --input ${{ steps.fetch.outputs.path }}
 
-      # The three artifacts this job writes (2.9GB raw dump, 5.5GB
-      # filtered dump, ~5GB edge file) come to ~13.4GB, well inside a
-      # hosted runner's free workspace space. The readings stay as a
-      # cheap warning if the dump grows. `if: always()` so the reading
-      # survives the step that ran out, which is when it's worth having.
-      - name: Disk after filter
-        if: always()
-        run: df -h .
-
       - name: Normalize
         run: uv run etymyriad normalize
-
-      - name: Disk after normalize
-        if: always()
-        run: df -h .
 
       - name: Load into Neon
         env:

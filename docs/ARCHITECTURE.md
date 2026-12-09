@@ -334,7 +334,8 @@ sources:
 
 It validates the result and writes it atomically, so a failed sync leaves the
 committed file intact. Run it once per dump refresh and commit the diff. The
-reload workflow refreshes it too, without committing.
+reload workflow does not refresh it, so Neon and local reloads share one
+registry.
 
 Code resolution tries a table of drift aliases (renamed codes such as `sa-cls`
 -> `cls`), then Wiktionary's shorthand codes (`LL.` -> `la-lat` and similar),
@@ -443,24 +444,28 @@ give the same rewind.
 ### Reloads
 
 Production reloads run as the manual "ETL" GitHub Actions workflow. It
-takes a reason and runs these steps:
+runs these steps:
 
-1. Refresh the language registry.
-2. Restore the newest raw dump from the Actions cache by key prefix, then
+1. Restore the newest raw dump from the Actions cache by key prefix, then
    run `fetch-dump`. It reads the dump date from kaikki.org's download page and
    downloads only if the served dump is newer than the cached one. kaikki.org
    serves only its latest dump at an undated URL, so `fetch-dump` reads the date
    again after downloading and fails if it changed. A new dump is cached under
    its date.
-3. Filter to registry languages and parser fields. The output depends on the
+2. Filter to registry languages and parser fields. The output depends on the
    filter code and the registry as well as the dump, so every run filters
    again.
-4. Normalize.
-5. Load into Neon, citing the date in the raw dump's file name.
+3. Normalize.
+4. Load into Neon, citing the date in the raw dump's file name.
 
-The raw dump (2.9 GB), the filtered dump (5.5 GB), and the edge file (about 5
-GB) come to about 13.4 GB. The workflow logs free disk after each heavy step, as
-a warning if the dump grows.
+The reload stays one job. The filtered dump (5.5 GB) and the edge file (about
+5 GB) are too large to hand between jobs, and with the raw dump (2.9 GB) they
+come to about 13.4 GB, well inside the 145 GB a hosted runner has. The workflow
+no longer logs free disk, since a run leaves over 70 GB free.
+
+The run has no crosscheck. It samples live Wiktionary pages, so a page edited
+after the dump gives false misses, and it would run after the load, too late to
+protect Neon. Run `crosscheck` by hand.
 
 On the Actions run of 2026-11-18, filter took 2.6 minutes, normalize 6.4, and
 the load into Neon 14.4. A load into local Postgres takes about 10. If the Neon
