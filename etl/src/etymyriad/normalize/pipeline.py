@@ -12,6 +12,7 @@ from etymyriad.languages import resolve_language
 from etymyriad.model import RelType
 from etymyriad.normalize.edges import (
     edges_from_entry,
+    names_no_language,
     unmapped_relation_names,
 )
 from etymyriad.normalize.scripts.cjk import (
@@ -167,6 +168,24 @@ def _log_unmapped(unmapped: Counter[str]) -> None:
     )
 
 
+def _log_no_language(no_language: Counter[str]) -> None:
+    """Log how many templates each name lost for naming no language.
+
+    Args:
+        no_language: Drops per template name.
+    """
+    if not no_language:
+        return
+    summary = ", ".join(
+        f"{name} ({count:,})" for name, count in no_language.most_common()
+    )
+    _log.info(
+        "templates naming no language (%s): %s",
+        f"{no_language.total():,}",
+        summary,
+    )
+
+
 def normalize(
     entries: Iterable[WiktextractEntry],
 ) -> Iterator[GraphItem]:
@@ -228,6 +247,7 @@ def normalize(
     spools = {rel_type: _EdgeSpool() for rel_type in _DEFERRED_REL_TYPES}
     unmapped: Counter[str] = Counter()
     self_loops: Counter[str] = Counter()
+    no_language: Counter[str] = Counter()
 
     for entry in entries:
         own_term = term_of_entry(entry)
@@ -242,6 +262,7 @@ def normalize(
             else:
                 edges.append(edge)
         unmapped.update(unmapped_relation_names(entry))
+        no_language.update(names_no_language(entry))
 
         structural = [
             edge for edge in edges if edge.rel_type not in _DEFERRED_REL_TYPES
@@ -270,4 +291,5 @@ def normalize(
         spools[RelType.CONTAINS].replay(), pages, redirects, cited
     )
     _log_unmapped(unmapped)
+    _log_no_language(no_language)
     _log_self_loops(self_loops)

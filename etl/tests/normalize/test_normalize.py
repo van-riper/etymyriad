@@ -315,3 +315,30 @@ def test_normalize_does_not_log_an_ignored_template(
 def test_ignored_templates_overlap_no_mapped_template() -> None:
     """A template is either mapped or ignored, never both."""
     assert not MAPPED_TEMPLATES & IGNORED_TEMPLATES
+
+
+@pytest.mark.parametrize(
+    "dropped_template",
+    [
+        pytest.param(template("inh", "en", ""), id="directional"),
+        pytest.param(template("root", "en", ""), id="root"),
+        pytest.param(template("m", "", "word"), id="mention"),
+        pytest.param(template("clipping", "", "word"), id="single-source"),
+        pytest.param(template("suffix", "", "word", "ly"), id="affix-family"),
+    ],
+)
+def test_normalize_logs_templates_naming_no_language(
+    dropped_template: dict[str, object], caplog: pytest.LogCaptureFixture
+) -> None:
+    """A template naming no language adds no edge and is counted."""
+    name = dropped_template["name"]
+
+    with caplog.at_level(logging.INFO):
+        items = list(normalize([entry("x", "en", dropped_template)]))
+
+    assert not [item for item in items if isinstance(item, EtymEdge)]
+    assert [
+        message.split(": ", 1)[1]
+        for message in caplog.messages
+        if message.startswith("templates naming no language")
+    ] == [f"{name} (1)"]

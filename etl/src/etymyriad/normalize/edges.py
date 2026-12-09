@@ -382,6 +382,41 @@ def unmapped_relation_names(entry: WiktextractEntry) -> Iterator[str]:
                 yield f"etymon:{code}"
 
 
+def names_no_language(entry: WiktextractEntry) -> Iterator[str]:
+    """Yield each template name whose builder drops it for naming no language.
+
+    Mirrors the early returns of the directional, root, mention,
+    single-source, and affix-family builders.
+
+    Args:
+        entry: A decoded Wiktextract entry.
+
+    Yields:
+        The template's name, once per such template.
+    """
+    if is_entirely_form_of(entry.senses):
+        return
+    for template in entry.etymology_templates:
+        name = TEMPLATE_NAME_ALIASES.get(template.name, template.name)
+        args = template.args
+        rule = TEMPLATE_RULES.get(name)
+        if name == "root" or (rule and rule.shape is TemplateShape.DIRECTIONAL):
+            language = args.get("2", "")
+        elif rule and rule.shape in {
+            TemplateShape.MENTION,
+            TemplateShape.SINGLE_SOURCE,
+        }:
+            language = args.get("1", "")
+        elif rule and rule.shape is TemplateShape.AFFIX_FAMILY:
+            language, _ = affix_family_lang_and_offset(
+                name, args, entry.lang_code
+            )
+        else:
+            continue
+        if not language:
+            yield template.name
+
+
 type _TemplateBuilder = Callable[
     [dict[str, str], TemplateContext], Iterator[EtymEdge]
 ]
