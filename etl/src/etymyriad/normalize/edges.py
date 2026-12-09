@@ -317,8 +317,9 @@ def _edges_from_affix_family(
 
     Yields:
         One edge per morpheme piece the template names. A piece's own
-        "lang:" prefix (see `lang_and_term`) overrides the language
-        shared by the rest of the template's pieces.
+        "lang:" prefix (see `lang_and_term`), or else its "langN"
+        argument, overrides the language shared by the rest of the
+        template's pieces.
     """
     name = context.name
     lang_code, offset = affix_family_lang_and_offset(
@@ -337,7 +338,9 @@ def _edges_from_affix_family(
             dash = confix_dash(piece, piece_count)
         else:
             dash = side if piece != base_piece else None
-        piece_lang, term = lang_and_term(raw_term, lang_code)
+        piece_lang, term = lang_and_term(
+            raw_term, args.get(f"lang{piece}") or lang_code
+        )
         wiktionary_id = inline_id(raw_term) or args.get(f"id{piece}") or None
         for src in referenced_terms(piece_lang, term, dash):
             yield EtymEdge(

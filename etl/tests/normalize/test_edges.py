@@ -882,6 +882,27 @@ def test_suffix_template_piece_with_lang_prefix_uses_own_language() -> None:
     ]
 
 
+def test_affix_piece_langn_overrides_the_template_language() -> None:
+    """Real record: ga "fóineolaíocht", {{af|ga|φωνή|eolaíocht|lang1=grc}}."""
+    record = entry(
+        "fóineolaíocht",
+        "ga",
+        template("af", "ga", "φωνή", "eolaíocht", lang1="grc"),
+    )
+
+    assert _project(record, "src.lang_code", "src.headword") == [
+        ("grc", "φωνή"),
+        ("ga", "eolaíocht"),
+    ]
+
+
+def test_affix_piece_lang_prefix_beats_langn() -> None:
+    """An inline "lang:" prefix wins over the same piece's langN."""
+    record = entry("x", "en", template("af", "en", "la:vās", "al", lang1="grc"))
+
+    assert _project(record, "src.lang_code") == ["la", "en"]
+
+
 def test_m_plus_prefers_alt_term_over_base() -> None:
     """Real record: gem-pro "gudą", {{m+|ine-pro|gʷʰutós|gʷʰutóm}}."""
     record = entry(
