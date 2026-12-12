@@ -15,7 +15,7 @@ import msgspec
 
 from etymyriad.config import PROGRESS_LOG_INTERVAL
 from etymyriad.datafiles import staged_path
-from etymyriad.model import EtymEdge, SectionClaim, Term
+from etymyriad.model import EtymEdge, SectionClaim, SemanticRelation, Term
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator
@@ -28,10 +28,10 @@ _DECODER = msgspec.json.Decoder()
 
 
 def item_to_json(item: GraphItem) -> bytes:
-    """Serialize an edge, lone term, or section claim to one JSON line.
+    """Serialize one graph item to one JSON line.
 
     Args:
-        item: The item to serialize.
+        item: The edge, relation, lone term, or section claim.
 
     Returns:
         One line of compact UTF-8 JSON, without its newline.
@@ -40,21 +40,23 @@ def item_to_json(item: GraphItem) -> bytes:
 
 
 def _item_from_json(line: bytes) -> GraphItem:
-    """Reconstruct an edge, a lone term, or a claim from one JSON line.
+    """Reconstruct an edge, relation, lone term, or claim from a JSON line.
 
-    Only an edge's JSON object has a "rel_type" key and only a claim's
-    has a "listed" key, so those keys tell the three apart without a
-    separate discriminator field.
+    Only an edge's JSON object has a "rel_type" key, only a relation's
+    has a "kind" key, and only a claim's has a "listed" key, so those
+    keys tell the four apart without a separate discriminator field.
 
     Args:
         line: A JSON object `write_edges` wrote.
 
     Returns:
-        The reconstructed edge, term, or claim.
+        The reconstructed item.
     """
     data = _DECODER.decode(line)
     if "rel_type" in data:
         return msgspec.convert(data, EtymEdge)
+    if "kind" in data:
+        return msgspec.convert(data, SemanticRelation)
     if "listed" in data:
         return msgspec.convert(data, SectionClaim)
     return msgspec.convert(data, Term)
@@ -116,7 +118,7 @@ def read_edges(path: str | Path) -> Iterator[GraphItem]:
         path: Source file path.
 
     Yields:
-        One edge, lone term, or section claim per non-empty line.
+        One item per non-empty line.
     """
     with Path(path).open("rb") as handle:
         for line in handle:

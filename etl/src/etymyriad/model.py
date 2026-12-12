@@ -2,8 +2,9 @@
 
 A `Term` is a node. An `EtymEdge` is a directed ancestor -> descendant
 relation. Both are frozen so they can be deduplicated in sets before loading.
-A `SectionClaim` is never stored: the loader reads it to tell which
-etymology section of an ancestor an edge means.
+A `SemanticRelation` is a synonym, antonym, or similar link that tree
+walks never read. A `SectionClaim` is never stored: the loader reads it
+to tell which etymology section of an ancestor an edge means.
 """
 
 from dataclasses import dataclass
@@ -35,6 +36,15 @@ class RelType(StrEnum):
     SEMANTIC_LOAN = "semantic_loan"
     ALT_FORM = "alt_form"
     CONTAINS = "contains"
+
+
+class RelationKind(StrEnum):
+    """Semantic relation kinds, matching the relation_kind SQL enum."""
+
+    SYNONYM = "synonym"
+    ANTONYM = "antonym"
+    HYPERNYM = "hypernym"
+    HYPONYM = "hyponym"
 
 
 MAX_SECTION = 32_767
@@ -145,6 +155,35 @@ class EtymEdge:
 
 
 @dataclass(frozen=True, slots=True)
+class SemanticRelation:
+    """A cited link between two words of one language, outside the tree.
+
+    Attributes:
+        src: The entry whose page lists the relation, with the section
+            it sits in.
+        dst: The listed word.
+        kind: What the listed word is to the entry's word.
+        anchor: Where on the citing page the relation is listed, e.g.
+            "synonyms:0" or "senses:2:antonyms:1". Never empty.
+    """
+
+    src: Term
+    dst: Term
+    kind: RelationKind
+    anchor: str
+
+    def __post_init__(self) -> None:
+        """Reject an uncited relation.
+
+        Raises:
+            ValueError: If anchor is empty.
+        """
+        if not self.anchor:
+            msg = "SemanticRelation.anchor must be non-empty"
+            raise ValueError(msg)
+
+
+@dataclass(frozen=True, slots=True)
 class SectionClaim:
     """A statement in one "Etymology N" section that a link can match.
 
@@ -183,4 +222,4 @@ class SectionClaim:
             raise ValueError(msg)
 
 
-type GraphItem = EtymEdge | Term | SectionClaim
+type GraphItem = EtymEdge | Term | SectionClaim | SemanticRelation

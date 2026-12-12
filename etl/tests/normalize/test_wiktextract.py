@@ -105,6 +105,8 @@ def test_decoding_keeps_only_declared_keys(
 def test_field_paths_list_every_field_the_struct_reads() -> None:
     """A new path makes an older sidecar fail, forcing a refilter."""
     assert field_paths() == {
+        "antonyms",
+        "antonyms.word",
         "categories",
         "derived",
         "derived.descendants",
@@ -119,6 +121,10 @@ def test_field_paths_list_every_field_the_struct_reads() -> None:
         "etymology_templates.args",
         "etymology_templates.name",
         "etymology_text",
+        "hypernyms",
+        "hypernyms.word",
+        "hyponyms",
+        "hyponyms.word",
         "lang_code",
         "original_title",
         "pos",
@@ -126,12 +132,22 @@ def test_field_paths_list_every_field_the_struct_reads() -> None:
         "senses",
         "senses.alt_of",
         "senses.alt_of.word",
+        "senses.antonyms",
+        "senses.antonyms.word",
         "senses.categories",
         "senses.form_of",
         "senses.form_of.word",
         "senses.glosses",
+        "senses.hypernyms",
+        "senses.hypernyms.word",
+        "senses.hyponyms",
+        "senses.hyponyms.word",
         "senses.senseid",
+        "senses.synonyms",
+        "senses.synonyms.word",
         "senses.tags",
+        "synonyms",
+        "synonyms.word",
         "word",
     }
 

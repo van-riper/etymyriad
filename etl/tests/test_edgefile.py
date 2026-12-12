@@ -7,7 +7,15 @@ from typing import TYPE_CHECKING
 import pytest
 
 from etymyriad.edgefile import read_edges, write_edges
-from etymyriad.model import EtymEdge, RelType, SectionClaim, Sense, Term
+from etymyriad.model import (
+    EtymEdge,
+    RelationKind,
+    RelType,
+    SectionClaim,
+    SemanticRelation,
+    Sense,
+    Term,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -35,6 +43,12 @@ _LONE = Term(
     etymology_text="From Ancient Greek.\n",
     categories=("English onomatopoeias",),
 )
+_RELATION = SemanticRelation(
+    src=Term("en", "big", section=2),
+    dst=Term("en", "large"),
+    kind=RelationKind.SYNONYM,
+    anchor="synonyms:0",
+)
 _ID_CLAIM = SectionClaim(Term("en", "or", section=3), wiktionary_id="gold")
 _LISTING_CLAIM = SectionClaim(
     Term("enm", "or", section=1), listed=Term("en", "or")
@@ -43,10 +57,17 @@ _READING_CLAIM = SectionClaim(Term("ko", "마", section=7), reading="麻")
 
 
 def test_round_trips_edges_terms_and_claims(tmp_path: Path) -> None:
-    """Edges, lone terms, and section claims read back equal, in order."""
+    """Every kind of item reads back equal, in order."""
     path = tmp_path / "edges.jsonl"
-    items = [_EDGE, _LONE, _ID_CLAIM, _LISTING_CLAIM, _READING_CLAIM]
-    assert write_edges(path, items) == 5
+    items = [
+        _EDGE,
+        _LONE,
+        _ID_CLAIM,
+        _LISTING_CLAIM,
+        _READING_CLAIM,
+        _RELATION,
+    ]
+    assert write_edges(path, items) == 6
     assert list(read_edges(path)) == items
 
 

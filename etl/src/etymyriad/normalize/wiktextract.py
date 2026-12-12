@@ -39,6 +39,12 @@ class _WiktextractFormOf(msgspec.Struct, omit_defaults=True):
     word: str = ""
 
 
+class WiktextractRelatedWord(msgspec.Struct, omit_defaults=True):
+    """One synonym, antonym, hypernym, or hyponym item."""
+
+    word: str = ""
+
+
 _TABLE_GLOSS_PREFIX = "More information"
 
 
@@ -55,6 +61,10 @@ class WiktextractSense(msgspec.Struct, omit_defaults=True):
     alt_of: list[_WiktextractFormOf] = []
     senseid: list[str] = []
     categories: list[str] = []
+    synonyms: list[WiktextractRelatedWord] = []
+    antonyms: list[WiktextractRelatedWord] = []
+    hypernyms: list[WiktextractRelatedWord] = []
+    hyponyms: list[WiktextractRelatedWord] = []
 
     @property
     def is_form_of(self) -> bool:
@@ -98,6 +108,10 @@ class WiktextractEntry(msgspec.Struct, omit_defaults=True):
         descendants: Its Descendants list, nested.
         derived: Its Derived terms list.
         categories: The page categories its non-sense templates add.
+        synonyms: Its entry-level Synonyms list.
+        antonyms: Its entry-level Antonyms list.
+        hypernyms: Its entry-level Hypernyms list.
+        hyponyms: Its entry-level Hyponyms list.
     """
 
     word: _NonEmptyText
@@ -112,6 +126,10 @@ class WiktextractEntry(msgspec.Struct, omit_defaults=True):
     descendants: list[WiktextractLinkedTerm] = []
     derived: list[WiktextractLinkedTerm] = []
     categories: list[str] = []
+    synonyms: list[WiktextractRelatedWord] = []
+    antonyms: list[WiktextractRelatedWord] = []
+    hypernyms: list[WiktextractRelatedWord] = []
+    hyponyms: list[WiktextractRelatedWord] = []
 
     @property
     def section(self) -> int:

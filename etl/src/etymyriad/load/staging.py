@@ -9,7 +9,7 @@ import psycopg
 from etymyriad.config import PROGRESS_LOG_INTERVAL
 from etymyriad.languages import resolve_language
 from etymyriad.load.schema import LOADING_SCHEMA
-from etymyriad.model import EtymEdge, SectionClaim
+from etymyriad.model import EtymEdge, SectionClaim, SemanticRelation
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -45,6 +45,15 @@ _EDGE_STAGE_COLUMNS = (
     "anchor_on_src",
     "piece_order",
     "src_wiktionary_id",
+)
+_RELATION_STAGE_COLUMNS = (
+    "src_lang_code",
+    "src_headword",
+    "src_section",
+    "dst_lang_code",
+    "dst_headword",
+    "kind",
+    "anchor",
 )
 _CLAIM_STAGE_COLUMNS = (
     "lang_code",
@@ -130,6 +139,23 @@ def _edge_stage_row(edge: EtymEdge) -> tuple[object, ...]:
     )
 
 
+def _relation_stage_row(relation: SemanticRelation) -> tuple[object, ...]:
+    """Flatten a relation into its staging table's column order.
+
+    Returns:
+        A tuple in `_RELATION_STAGE_COLUMNS` order.
+    """
+    return (
+        relation.src.lang_code,
+        relation.src.headword,
+        relation.src.section,
+        relation.dst.lang_code,
+        relation.dst.headword,
+        relation.kind.value,
+        relation.anchor,
+    )
+
+
 def _claim_stage_row(claim: SectionClaim) -> tuple[object, ...]:
     """Flatten a section claim into its staging table's column order.
 
@@ -161,19 +187,20 @@ def stage_items(
     *,
     log_every: int = PROGRESS_LOG_INTERVAL,
 ) -> tuple[int, set[str]]:
-    """Stream every edge/term/claim into the `loading` staging tables.
+    """Stream every edge/relation/term/claim into the staging tables.
 
-    Three connections run one COPY each concurrently: a single
+    Four connections run one COPY each concurrently: a single
     connection can only have one COPY in flight at a time, and an
     edge's src/dst rows and the edge row itself are written in the
     same pass over `edges` rather than separate passes (which would
-    need `edges` to be re-iterable). A claim stages no term, so it
-    never creates a node or a language.
+    need `edges` to be re-iterable). A relation stages its ends the
+    same way. A claim stages no term, so it never creates a node or a
+    language.
 
     Args:
         database_url: Postgres connection string.
-        edges: The etymology edges to stage, plus any lone terms and
-            section claims.
+        edges: The etymology edges to stage, plus any relations, lone
+            terms, and section claims.
         log_every: Emit an INFO progress log every this many items.
 
     Returns:
@@ -185,14 +212,17 @@ def stage_items(
     started_seconds = time.monotonic()
     term_cols = ", ".join(_TERM_STAGE_COLUMNS)
     edge_cols = ", ".join(_EDGE_STAGE_COLUMNS)
+    relation_cols = ", ".join(_RELATION_STAGE_COLUMNS)
     claim_cols = ", ".join(_CLAIM_STAGE_COLUMNS)
 
     with (
         psycopg.connect(database_url, autocommit=True) as term_conn,
         psycopg.connect(database_url, autocommit=True) as edge_conn,
+        psycopg.connect(database_url, autocommit=True) as relation_conn,
         psycopg.connect(database_url, autocommit=True) as claim_conn,
         term_conn.cursor() as term_cur,
         edge_conn.cursor() as edge_cur,
+        relation_conn.cursor() as relation_cur,
         claim_conn.cursor() as claim_cur,
         term_cur.copy(
             f"COPY {LOADING_SCHEMA}.stg_term ({term_cols}) FROM STDIN"
@@ -200,6 +230,9 @@ def stage_items(
         edge_cur.copy(
             f"COPY {LOADING_SCHEMA}.stg_edge ({edge_cols}) FROM STDIN"
         ) as edge_copy,
+        relation_cur.copy(
+            f"COPY {LOADING_SCHEMA}.stg_relation ({relation_cols}) FROM STDIN"
+        ) as relation_copy,
         claim_cur.copy(
             f"COPY {LOADING_SCHEMA}.stg_section_claim ({claim_cols}) FROM STDIN"
         ) as claim_copy,
@@ -209,6 +242,12 @@ def stage_items(
                 term_copy.write_row(_term_stage_row(item.src))
                 term_copy.write_row(_term_stage_row(item.dst))
                 edge_copy.write_row(_edge_stage_row(item))
+                seen_codes.update(_codes_of(item.src))
+                seen_codes.update(_codes_of(item.dst))
+            elif isinstance(item, SemanticRelation):
+                term_copy.write_row(_term_stage_row(item.src))
+                term_copy.write_row(_term_stage_row(item.dst))
+                relation_copy.write_row(_relation_stage_row(item))
                 seen_codes.update(_codes_of(item.src))
                 seen_codes.update(_codes_of(item.dst))
             elif isinstance(item, SectionClaim):

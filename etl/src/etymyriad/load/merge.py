@@ -323,6 +323,31 @@ _MERGE_EDGES_SQL = """
              split_part(anchor, ':', 2)::int, anchor
 """
 
+# A relation names no variety and no dst section. Two lists can name
+# one pair, so the earliest list slot is the citation.
+_MERGE_RELATIONS_SQL = """
+    INSERT INTO relation (src_term_id, src_section, dst_term_id, kind, anchor)
+    SELECT DISTINCT ON (src.id, r.src_section, dst.id, r.kind)
+           src.id, r.src_section, dst.id, r.kind::relation_kind, r.anchor
+    FROM stg_relation AS r
+    JOIN language AS src_language ON src_language.code = r.src_lang_code
+    JOIN language AS dst_language ON dst_language.code = r.dst_lang_code
+    LEFT JOIN stg_alias AS src_alias
+      ON src_alias.lang_code = r.src_lang_code
+     AND src_alias.from_headword = r.src_headword
+    LEFT JOIN stg_alias AS dst_alias
+      ON dst_alias.lang_code = r.dst_lang_code
+     AND dst_alias.from_headword = r.dst_headword
+    JOIN term AS src
+      ON src.language_id = src_language.id
+     AND src.headword = COALESCE(src_alias.to_headword, r.src_headword)
+    JOIN term AS dst
+      ON dst.language_id = dst_language.id
+     AND dst.headword = COALESCE(dst_alias.to_headword, r.dst_headword)
+    WHERE src.id <> dst.id
+    ORDER BY src.id, r.src_section, dst.id, r.kind, r.anchor
+"""
+
 # Normalize drops self-loops by node key, so these come from alias
 # folding, which can turn two headwords into one term.
 _SAME_TERM_EDGES_SQL = """
@@ -345,7 +370,7 @@ _SAME_TERM_EDGES_SQL = """
 """
 
 _DROP_STAGING_SQL = """
-    DROP TABLE stg_term, stg_edge, stg_term_key, stg_alias,
+    DROP TABLE stg_term, stg_edge, stg_relation, stg_term_key, stg_alias,
                stg_section_claim, stg_id_section, stg_listing_section,
                stg_reading_section
 """
@@ -490,6 +515,7 @@ def merge_staged_data(
             "ANALYZE stg_id_section, stg_listing_section, stg_reading_section",
         ),
         ("merge edges", _MERGE_EDGES_SQL),
+        ("merge relations", _MERGE_RELATIONS_SQL),
     ):
         with logged_step(name):
             cursor.execute(sql)

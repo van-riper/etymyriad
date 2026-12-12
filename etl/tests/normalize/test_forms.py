@@ -5,9 +5,12 @@ from typing import TYPE_CHECKING
 import pytest
 from tests.normalize.entries import alt_sense, entry, form_sense, template
 
-from etymyriad.model import RelType, Term
+from etymyriad.model import RelationKind, RelType, Term
 from etymyriad.normalize.edges import edges_from_entry
-from etymyriad.normalize.forms import edges_from_form_of
+from etymyriad.normalize.forms import (
+    edges_from_form_of,
+    relations_from_entry,
+)
 
 if TYPE_CHECKING:
     from etymyriad.normalize import WiktextractEntry
@@ -138,3 +141,54 @@ def test_form_and_alt_senses_link_their_target(
         for edge in edges
     ] == expected
     assert {edge.dst.headword for edge in edges} <= {record.word}
+
+
+@pytest.mark.parametrize(
+    ("record", "expected"),
+    [
+        pytest.param(
+            entry(
+                "big",
+                "en",
+                etymology_number="2",
+                synonyms=[{"word": "large"}, {"word": "-"}],
+                senses=[
+                    {
+                        "glosses": ["x"],
+                        "antonyms": [{"word": "small"}],
+                        "hypernyms": [{"word": "size"}],
+                        "hyponyms": [{"word": "huge"}],
+                    }
+                ],
+            ),
+            [
+                (RelationKind.SYNONYM, "large", 2, "synonyms:0"),
+                (RelationKind.ANTONYM, "small", 2, "senses:0:antonyms:0"),
+                (RelationKind.HYPERNYM, "size", 2, "senses:0:hypernyms:0"),
+                (RelationKind.HYPONYM, "huge", 2, "senses:0:hyponyms:0"),
+            ],
+            id="en-big",
+        ),
+        pytest.param(
+            entry("big", "en", synonyms=[{"word": "big"}]),
+            [],
+            id="a-word-is-no-synonym-of-itself",
+        ),
+        pytest.param(
+            entry("big", "en", related=[{"word": "bigger"}]),
+            [],
+            id="related-terms-are-not-stored",
+        ),
+    ],
+)
+def test_relations_link_an_entry_to_each_listed_word(
+    record: WiktextractEntry,
+    expected: list[tuple[RelationKind, str, int, str]],
+) -> None:
+    """Entry and sense lists give relations anchored on their list slot."""
+    relations = list(relations_from_entry(record))
+    assert [
+        (r.kind, r.dst.headword, r.src.section, r.anchor) for r in relations
+    ] == expected
+    assert {r.src.key for r in relations} <= {(record.lang_code, record.word)}
+    assert {r.dst.lang_code for r in relations} <= {record.lang_code}

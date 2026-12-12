@@ -7,8 +7,10 @@ import pytest
 
 from etymyriad.model import (
     EtymEdge,
+    RelationKind,
     RelType,
     SectionClaim,
+    SemanticRelation,
     Term,
 )
 
@@ -46,6 +48,30 @@ def test_reltype_values_mirror_sql_enum() -> None:
     sql_values = set(re.findall(r"'(\w+)'", enum_body.group(1)))
 
     assert {member.value for member in RelType} == sql_values
+
+
+def test_relation_kind_values_mirror_sql_enum() -> None:
+    """RelationKind's members must match relation_kind in schema.sql."""
+    enum_body = re.search(
+        r"CREATE TYPE relation_kind AS ENUM \((.*?)\);",
+        _SCHEMA.read_text(),
+        re.DOTALL,
+    )
+    assert enum_body is not None, "relation_kind enum not found in schema.sql"
+    sql_values = set(re.findall(r"'(\w+)'", enum_body.group(1)))
+
+    assert {member.value for member in RelationKind} == sql_values
+
+
+def test_relation_requires_an_anchor() -> None:
+    """A relation with no anchor is rejected (every relation is cited)."""
+    with pytest.raises(ValueError, match="anchor"):
+        SemanticRelation(
+            Term("en", "big"),
+            Term("en", "large"),
+            RelationKind.SYNONYM,
+            anchor="",
+        )
 
 
 @pytest.mark.parametrize(

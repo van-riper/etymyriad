@@ -41,6 +41,16 @@ _STAGING_DDL_SQL = """
         src_wiktionary_id TEXT
     );
 
+    CREATE UNLOGGED TABLE stg_relation (
+        src_lang_code TEXT NOT NULL,
+        src_headword TEXT NOT NULL,
+        src_section SMALLINT NOT NULL,
+        dst_lang_code TEXT NOT NULL,
+        dst_headword TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        anchor TEXT NOT NULL
+    );
+
     CREATE UNLOGGED TABLE stg_section_claim (
         lang_code TEXT NOT NULL,
         headword TEXT NOT NULL,
@@ -59,6 +69,7 @@ _DROP_DEFERRED_INDEXES_SQL = """
     DROP INDEX term_category_term_idx;
     ALTER TABLE edge DROP CONSTRAINT edge_pkey;
     DROP INDEX edge_dst_idx;
+    ALTER TABLE relation DROP CONSTRAINT relation_pkey;
     DROP INDEX pickable_term_language_idx;
 """
 

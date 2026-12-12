@@ -17,8 +17,10 @@ from etymyriad.load.schema import rebuild_schema, set_search_path_or_raise
 from etymyriad.model import (
     EtymEdge,
     GraphItem,
+    RelationKind,
     RelType,
     SectionClaim,
+    SemanticRelation,
     Sense,
     Term,
 )
@@ -790,3 +792,28 @@ def test_contains_edge_into_a_word_with_several_entries_loads(
         "SELECT rel_type::text, src_section, dst_section, anchor,"
         " anchor_on_src FROM edge",
     ) == [("contains", 4, 0, "derived:2", True)]
+
+
+def test_relation_loads_with_its_citation_and_makes_a_redlink(
+    db_url: str,
+) -> None:
+    """A relation to a word with no page loads, and stays off the tree."""
+    relation = SemanticRelation(
+        Term("en", "big", section=2),
+        Term("en", "large"),
+        RelationKind.SYNONYM,
+        anchor="synonyms:0",
+    )
+    real_big = Term("en", "big", section=2, senses=(Sense("adj", "x"),))
+    _load(db_url, [real_big, relation])
+    assert _rows(
+        db_url,
+        """
+        SELECT s.headword, r.src_section, d.headword, r.kind, r.anchor
+        FROM relation r
+        JOIN term s ON s.id = r.src_term_id
+        JOIN term d ON d.id = r.dst_term_id
+        """,
+    ) == [("big", 2, "large", "synonym", "synonyms:0")]
+    assert _rows(db_url, "SELECT count(*) FROM edge") == [(0,)]
+    assert _rows(db_url, "SELECT count(*) FROM pickable_term") == [(0,)]

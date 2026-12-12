@@ -25,6 +25,8 @@ _BUILD_INDEXES_SQL = f"""
     ALTER TABLE edge ADD CONSTRAINT edge_pkey PRIMARY KEY
         (src_term_id, dst_term_id, dst_section, rel_type, src_section);
     CREATE INDEX edge_dst_idx ON edge (dst_term_id, dst_section);
+    ALTER TABLE relation ADD CONSTRAINT relation_pkey PRIMARY KEY
+        (src_term_id, src_section, dst_term_id, kind);
 """
 
 _FILL_PICKABLE_TERMS_SQL = """
@@ -92,6 +94,7 @@ def vacuum_analyze(connection: psycopg.Connection) -> None:
         "category",
         "term_category",
         "edge",
+        "relation",
         "pickable_term",
     ):
         with logged_step(f"vacuum {table}"):

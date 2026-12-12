@@ -23,7 +23,7 @@ what you are adding.
 | a dump field the normalizer reads                                  | `normalize/wiktextract.py`                                                           |
 | a template name and its relation                                   | one row in `normalize/templates.py`                                                  |
 | a new template shape                                               | a builder in `normalize/edges.py`, listed in its dispatch                            |
-| an edge from a sense (form_of, alt_of)                             | `normalize/forms.py`                                                                 |
+| an edge from a sense (form_of, alt_of), or a semantic relation     | `normalize/forms.py`                                                                 |
 | an affix, `{{surf}}`, or confix dash rule                          | `normalize/affix.py`                                                                 |
 | a relation written inline in etymology text                        | `normalize/inline.py`                                                                |
 | a section a term's page states                                     | `normalize/sections.py`                                                              |

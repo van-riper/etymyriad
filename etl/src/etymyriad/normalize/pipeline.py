@@ -15,6 +15,7 @@ from etymyriad.normalize.edges import (
     names_no_language,
     unmapped_relation_names,
 )
+from etymyriad.normalize.forms import relations_from_entry
 from etymyriad.normalize.scripts.cjk import (
     COMPOUNDS_LIST_LANGUAGE,
     listed_compounds,
@@ -215,6 +216,11 @@ def normalize(
     a Hant/Hans pair folds into one), and a word another edge already
     links to the character gets none.
 
+    Each word an entry lists as a synonym, antonym, hypernym, or hyponym
+    follows as a semantic relation. A relation never counts as a
+    structural edge, so an entry with only relations still yields its
+    own term.
+
     A numbered section's claims (the ids it declares, the terms it
     lists) follow its entry's edges, so the loader can tell which
     section of a page an edge into it means.
@@ -239,7 +245,8 @@ def normalize(
         edge to a word with an entry, deferred to the end),
         each entry's own term when it produced no structural edge
         (unless it is a soft-redirect naming no one target, which could
-        only load as a redlink), and each numbered section's claims.
+        only load as a redlink), each numbered section's claims, and
+        each entry's semantic relations.
     """
     pages: set[TermKey] = set()
     redirects: dict[TermKey, str] = {}
@@ -272,6 +279,7 @@ def normalize(
         elif own_term.senses or own_term.redirect_headword:
             yield own_term
         yield from section_claims(entry)
+        yield from relations_from_entry(entry)
 
         for edge in edges:
             if edge.rel_type in _DEFERRED_REL_TYPES:

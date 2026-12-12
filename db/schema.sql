@@ -138,6 +138,27 @@ CREATE TABLE edge (
 
 CREATE INDEX edge_dst_idx ON edge (dst_term_id, dst_section);
 
+CREATE TYPE relation_kind AS ENUM (
+    'synonym',
+    'antonym',
+    'hypernym',
+    'hyponym'
+);
+
+-- A cited link from one word to another of its language, listed on the
+-- src's page. Tree walks never read it, so it does not make a term
+-- pickable. A listed word with no page is a redlink term.
+CREATE TABLE relation (
+    src_term_id INTEGER       NOT NULL REFERENCES term (id),
+    src_section SMALLINT      NOT NULL DEFAULT 0,
+    dst_term_id INTEGER       NOT NULL REFERENCES term (id),
+    kind        relation_kind NOT NULL,
+    anchor      TEXT          NOT NULL,  -- e.g. 'senses:2:antonyms:1'
+    CONSTRAINT relation_pkey PRIMARY KEY
+        (src_term_id, src_section, dst_term_id, kind),
+    CONSTRAINT relation_no_self_loop CHECK (src_term_id <> dst_term_id)
+);
+
 -- Terms the random-word button may land on: a real entry with at least
 -- one non-mention edge. Built once per load, after the edges.
 -- pick_rank numbers the rows 1..N in (language_id, term_id) order with

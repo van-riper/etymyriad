@@ -1,18 +1,32 @@
-"""Build the edges an entry's form-of and alt-of senses state."""
+"""Build the links an entry's senses and word lists state.
+
+Form-of and alt-of senses give edges; the Synonyms, Antonyms, Hypernyms,
+and Hyponyms lists give semantic relations.
+"""
 
 import re
 from typing import TYPE_CHECKING
 
-from etymyriad.model import EtymEdge, RelType
+from etymyriad.model import (
+    EtymEdge,
+    RelationKind,
+    RelType,
+    SemanticRelation,
+    Term,
+)
 from etymyriad.normalize.scripts.cjk import is_hanja_sense
-from etymyriad.normalize.terms import has_term, referenced_term
+from etymyriad.normalize.terms import (
+    has_term,
+    referenced_term,
+    term_of_entry,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-    from etymyriad.model import Term
     from etymyriad.normalize.wiktextract import (
         WiktextractEntry,
+        WiktextractRelatedWord,
         WiktextractSense,
     )
 
@@ -137,3 +151,55 @@ def edges_from_alt_of(entry: WiktextractEntry, dst: Term) -> Iterator[EtymEdge]:
             rel_type=RelType.ALT_FORM,
             anchor=f"senses:{index}:alt_of",
         )
+
+
+_RELATION_LISTS = (
+    ("synonyms", RelationKind.SYNONYM),
+    ("antonyms", RelationKind.ANTONYM),
+    ("hypernyms", RelationKind.HYPERNYM),
+    ("hyponyms", RelationKind.HYPONYM),
+)
+
+
+def _relations_in_lists(
+    holder: WiktextractEntry | WiktextractSense,
+    anchor_prefix: str,
+    page_term: Term,
+) -> Iterator[SemanticRelation]:
+    """Yield a relation for each listed word in a holder's four lists."""
+    for list_name, kind in _RELATION_LISTS:
+        words: list[WiktextractRelatedWord] = getattr(holder, list_name)
+        for index, item in enumerate(words):
+            if not has_term(item.word):
+                continue
+            dst = referenced_term(page_term.lang_code, item.word)
+            if dst.key == page_term.key:
+                continue
+            yield SemanticRelation(
+                src=page_term,
+                dst=dst,
+                kind=kind,
+                anchor=f"{anchor_prefix}{list_name}:{index}",
+            )
+
+
+def relations_from_entry(entry: WiktextractEntry) -> Iterator[SemanticRelation]:
+    """Yield a semantic relation for each word an entry's lists name.
+
+    The entry's own lists and each sense's lists both count. A listed
+    word is a page of the entry's own language, so it takes that language.
+    A word listed as a relation of itself is skipped.
+
+    Args:
+        entry: A decoded Wiktextract entry.
+
+    Yields:
+        One relation per listed word, anchored on its list and slot.
+    """
+    own = term_of_entry(entry)
+    page_term = Term(
+        own.lang_code, own.headword, own.section, own.is_reconstructed
+    )
+    yield from _relations_in_lists(entry, "", page_term)
+    for index, sense in enumerate(entry.senses):
+        yield from _relations_in_lists(sense, f"senses:{index}:", page_term)

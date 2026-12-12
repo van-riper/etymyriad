@@ -30,6 +30,7 @@ _WEB_TABLES = (
     "category",
     "term_category",
     "edge",
+    "relation",
     "pickable_term",
 )
 
