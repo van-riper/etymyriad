@@ -72,6 +72,21 @@ CREATE TABLE etymology (
     PRIMARY KEY (term_id, section)
 );
 
+-- Wiktionary's entry-level categories, for lemma entries only. Names
+-- are stored once; term_category joins them to terms.
+CREATE TABLE category (
+    id   INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE
+);
+
+CREATE TABLE term_category (
+    term_id     INTEGER NOT NULL REFERENCES term (id),
+    category_id INTEGER NOT NULL REFERENCES category (id),
+    PRIMARY KEY (category_id, term_id)
+);
+
+CREATE INDEX term_category_term_idx ON term_category (term_id);
+
 -- Mirrors the relations Wiktionary encodes in its etymology templates.
 CREATE TYPE edge_type AS ENUM (
     'inherited',              -- {{inh}}

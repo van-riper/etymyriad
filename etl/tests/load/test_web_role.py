@@ -27,6 +27,8 @@ _WEB_TABLES = (
     "term",
     "sense",
     "etymology",
+    "category",
+    "term_category",
     "edge",
     "pickable_term",
 )

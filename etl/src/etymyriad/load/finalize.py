@@ -19,6 +19,9 @@ _BUILD_INDEXES_SQL = f"""
     ALTER TABLE term
         ADD CONSTRAINT term_natural_key UNIQUE (language_id, headword);
     CREATE INDEX sense_term_idx ON sense (term_id);
+    ALTER TABLE term_category
+        ADD CONSTRAINT term_category_pkey PRIMARY KEY (category_id, term_id);
+    CREATE INDEX term_category_term_idx ON term_category (term_id);
     ALTER TABLE edge ADD CONSTRAINT edge_pkey PRIMARY KEY
         (src_term_id, dst_term_id, dst_section, rel_type, src_section);
     CREATE INDEX edge_dst_idx ON edge (dst_term_id, dst_section);
@@ -82,7 +85,15 @@ def vacuum_analyze(connection: psycopg.Connection) -> None:
     VACUUM can't run inside a transaction, so each table is its own
     autocommit statement.
     """
-    for table in ("term", "sense", "etymology", "edge", "pickable_term"):
+    for table in (
+        "term",
+        "sense",
+        "etymology",
+        "category",
+        "term_category",
+        "edge",
+        "pickable_term",
+    ):
         with logged_step(f"vacuum {table}"):
             connection.execute(
                 psycopg.sql.SQL("VACUUM (ANALYZE) loading.{}").format(

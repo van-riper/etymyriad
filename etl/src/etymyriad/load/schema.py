@@ -20,6 +20,7 @@ _STAGING_DDL_SQL = """
         gloss TEXT,
         tags TEXT[] NOT NULL,
         etymology_text TEXT,
+        categories TEXT[] NOT NULL,
         has_sense BOOLEAN NOT NULL,
         titled_headword TEXT,
         redirect_headword TEXT
@@ -54,6 +55,8 @@ _STAGING_DDL_SQL = """
 _DROP_DEFERRED_INDEXES_SQL = """
     ALTER TABLE term DROP CONSTRAINT term_natural_key;
     DROP INDEX sense_term_idx;
+    ALTER TABLE term_category DROP CONSTRAINT term_category_pkey;
+    DROP INDEX term_category_term_idx;
     ALTER TABLE edge DROP CONSTRAINT edge_pkey;
     DROP INDEX edge_dst_idx;
     DROP INDEX pickable_term_language_idx;

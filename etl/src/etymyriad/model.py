@@ -74,6 +74,7 @@ class Term:
             "la-lat"), or None.
         senses: The entry's own senses; empty for a template reference.
         etymology_text: The entry's etymology prose, verbatim, or None.
+        categories: The entry's own categories, for a lemma entry only.
         redirect_headword: The one same-language page a soft-redirect
             page points readers to, or None.
     """
@@ -85,6 +86,7 @@ class Term:
     variety_code: str | None = None
     senses: tuple[Sense, ...] = ()
     etymology_text: str | None = None
+    categories: tuple[str, ...] = ()
     redirect_headword: str | None = None
 
     def __post_init__(self) -> None:

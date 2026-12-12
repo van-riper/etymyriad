@@ -3,7 +3,7 @@
 from typing import TYPE_CHECKING
 
 import pytest
-from tests.normalize.entries import entry
+from tests.normalize.entries import entry, form_sense
 
 from etymyriad.model import Sense, Term
 from etymyriad.normalize import term_of_entry
@@ -98,6 +98,47 @@ def test_etymology_text_is_none_when_absent_or_empty() -> None:
     assert term_of_entry(entry("dog", "en")).etymology_text is None
     empty = entry("dog", "en", etymology_text="")
     assert term_of_entry(empty).etymology_text is None
+
+
+def test_lemma_entry_carries_its_entry_categories() -> None:
+    """A lemma keeps the entry's categories, verbatim and in order."""
+    record = entry(
+        "dog",
+        "en",
+        pos="noun",
+        senses=[{"glosses": ["x"], "categories": ["Sense only"]}],
+        categories=["English terms with IPA", "English nouns"],
+    )
+    assert term_of_entry(record).categories == (
+        "English terms with IPA",
+        "English nouns",
+    )
+
+
+@pytest.mark.parametrize(
+    "senses",
+    [
+        pytest.param([form_sense("dog")], id="only-form-of"),
+        pytest.param([], id="no-senses"),
+    ],
+)
+def test_non_lemma_entry_carries_no_categories(
+    senses: list[dict[str, object]],
+) -> None:
+    """A form-of or sense-less entry stores no categories."""
+    record = entry("dogs", "en", senses=senses, categories=["English nouns"])
+    assert term_of_entry(record).categories == ()
+
+
+def test_repeated_categories_collapse() -> None:
+    """An entry listing a category twice carries it once."""
+    record = entry(
+        "dog",
+        "en",
+        senses=[{"glosses": ["x"]}],
+        categories=["A", "B", "A"],
+    )
+    assert term_of_entry(record).categories == ("A", "B")
 
 
 def test_tags_are_empty_when_the_sense_states_none() -> None:

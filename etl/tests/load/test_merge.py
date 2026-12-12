@@ -361,6 +361,29 @@ def test_etymology_text_lands_once_per_section(db_url: str) -> None:
     ) == [("bank", 1, "From Old Norse.\n"), ("bank", 2, "From Italian.")]
 
 
+def test_categories_land_deduplicated_and_joined(db_url: str) -> None:
+    """Each category is stored once and joined to every term using it."""
+    sense = (Sense("noun", "x"),)
+    items: list[GraphItem] = [
+        Term("en", "dog", senses=sense, categories=("Animals", "Nouns")),
+        Term("en", "dog", section=2, senses=sense, categories=("Nouns",)),
+        Term("en", "cat", senses=sense, categories=("Animals",)),
+        Term("en", "emu", senses=sense),
+    ]
+    _load(db_url, items)
+    assert _rows(db_url, "SELECT name FROM category ORDER BY name") == [
+        ("Animals",),
+        ("Nouns",),
+    ]
+    assert _rows(
+        db_url,
+        "SELECT t.headword, c.name FROM term_category tc"
+        " JOIN term t ON t.id = tc.term_id"
+        " JOIN category c ON c.id = tc.category_id"
+        " ORDER BY t.headword, c.name",
+    ) == [("cat", "Animals"), ("dog", "Animals"), ("dog", "Nouns")]
+
+
 def test_untagged_sense_stores_an_empty_array(db_url: str) -> None:
     """A sense with no tags lands as an empty array, not NULL."""
     _load(db_url, [Term("en", "dog", senses=(Sense("noun", "a canine"),))])

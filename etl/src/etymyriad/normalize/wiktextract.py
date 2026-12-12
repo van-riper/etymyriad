@@ -124,6 +124,11 @@ class WiktextractEntry(msgspec.Struct, omit_defaults=True):
         return self.original_title.startswith("Reconstruction:")
 
     @property
+    def is_lemma(self) -> bool:
+        """Whether any sense describes the word rather than a form of one."""
+        return any(not sense.is_form_of for sense in self.senses)
+
+    @property
     def first_gloss_and_tags(self) -> tuple[str | None, tuple[str, ...]]:
         """The first gloss that is not a rendered table, with its tags.
 

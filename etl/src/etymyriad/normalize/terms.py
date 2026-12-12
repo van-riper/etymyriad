@@ -233,6 +233,9 @@ def term_of_entry(entry: WiktextractEntry) -> Term:
         is_reconstructed=is_reconstructed,
         senses=(Sense(part_of_speech=entry.pos, gloss=gloss, tags=tags),),
         etymology_text=entry.etymology_text or None,
+        categories=(
+            tuple(dict.fromkeys(entry.categories)) if entry.is_lemma else ()
+        ),
     )
 
 

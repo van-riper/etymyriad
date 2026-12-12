@@ -33,6 +33,7 @@ _LONE = Term(
     "onomatopoeia",
     senses=(Sense("noun", "a word"),),
     etymology_text="From Ancient Greek.\n",
+    categories=("English onomatopoeias",),
 )
 _ID_CLAIM = SectionClaim(Term("en", "or", section=3), wiktionary_id="gold")
 _LISTING_CLAIM = SectionClaim(
@@ -56,7 +57,8 @@ def test_writes_compact_utf8_lines(tmp_path: Path) -> None:
     assert path.read_text(encoding="utf-8") == (
         '{"lang_code":"grc","headword":"ἄκρος","section":0,'
         '"is_reconstructed":false,"variety_code":null,"senses":[],'
-        '"etymology_text":null,"redirect_headword":null}\n'
+        '"etymology_text":null,"categories":[],'
+        '"redirect_headword":null}\n'
     )
 
 
