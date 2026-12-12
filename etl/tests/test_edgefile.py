@@ -44,10 +44,12 @@ _LONE = Term(
     categories=("English onomatopoeias",),
 )
 _RELATION = SemanticRelation(
-    src=Term("en", "big", section=2),
-    dst=Term("en", "large"),
+    lang_code="en",
+    src_headword="big",
+    dst_headword="large",
     kind=RelationKind.SYNONYM,
     anchor="synonyms:0",
+    src_section=2,
 )
 _ID_CLAIM = SectionClaim(Term("en", "or", section=3), wiktionary_id="gold")
 _LISTING_CLAIM = SectionClaim(
@@ -139,3 +141,11 @@ def test_write_edges_leaves_nothing_when_the_stream_raises(
     with pytest.raises(RuntimeError, match="normalize died"):
         write_edges(tmp_path / "edges.jsonl", _items())
     assert list(tmp_path.iterdir()) == []
+
+
+def test_a_relation_line_names_each_word_once(tmp_path: Path) -> None:
+    """A relation line holds no term-level fields, so the file stays small."""
+    path = tmp_path / "edges.jsonl"
+    write_edges(path, [_RELATION])
+    assert path.read_bytes().count(b"big") == 1
+    assert b"senses" not in path.read_bytes()

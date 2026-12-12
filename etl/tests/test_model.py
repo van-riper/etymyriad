@@ -66,12 +66,7 @@ def test_relation_kind_values_mirror_sql_enum() -> None:
 def test_relation_requires_an_anchor() -> None:
     """A relation with no anchor is rejected (every relation is cited)."""
     with pytest.raises(ValueError, match="anchor"):
-        SemanticRelation(
-            Term("en", "big"),
-            Term("en", "large"),
-            RelationKind.SYNONYM,
-            anchor="",
-        )
+        SemanticRelation("en", "big", "large", RelationKind.SYNONYM, anchor="")
 
 
 @pytest.mark.parametrize(

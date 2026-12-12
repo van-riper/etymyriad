@@ -799,10 +799,12 @@ def test_relation_loads_with_its_citation_and_makes_a_redlink(
 ) -> None:
     """A relation to a word with no page loads, and stays off the tree."""
     relation = SemanticRelation(
-        Term("en", "big", section=2),
-        Term("en", "large"),
+        "en",
+        "big",
+        "large",
         RelationKind.SYNONYM,
         anchor="synonyms:0",
+        src_section=2,
     )
     real_big = Term("en", "big", section=2, senses=(Sense("adj", "x"),))
     _load(db_url, [real_big, relation])

@@ -181,10 +181,14 @@ def _relations_in_lists(
             if dst.key == page_term.key:
                 continue
             yield SemanticRelation(
-                src=page_term,
-                dst=dst,
+                lang_code=page_term.lang_code,
+                src_headword=page_term.headword,
+                dst_headword=dst.headword,
                 kind=kind,
                 anchor=f"{anchor_prefix}{list_name}:{index}",
+                src_section=page_term.section,
+                src_is_reconstructed=page_term.is_reconstructed,
+                dst_is_reconstructed=dst.is_reconstructed,
             )
 
 

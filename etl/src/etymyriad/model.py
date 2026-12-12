@@ -162,19 +162,29 @@ class EtymEdge:
 class SemanticRelation:
     """A cited link between two words of one language, outside the tree.
 
+    Stored flat, not as two `Term`s, so each edge file line names every
+    word once. `src` and `dst` rebuild the terms the loader stages.
+
     Attributes:
-        src: The entry whose page lists the relation, with the section
-            it sits in.
-        dst: The listed word.
+        lang_code: The language of both words.
+        src_headword: The entry whose page lists the relation.
+        dst_headword: The listed word.
         kind: What the listed word is to the entry's word.
         anchor: Where on the citing page the relation is listed, e.g.
             "synonyms:0" or "senses:2:antonyms:1". Never empty.
+        src_section: The entry's etymology section, or 0.
+        src_is_reconstructed: True when the entry is a proto-form.
+        dst_is_reconstructed: True when the listed word is.
     """
 
-    src: Term
-    dst: Term
+    lang_code: str
+    src_headword: str
+    dst_headword: str
     kind: RelationKind
     anchor: str
+    src_section: int = 0
+    src_is_reconstructed: bool = False
+    dst_is_reconstructed: bool = False
 
     def __post_init__(self) -> None:
         """Reject an uncited relation.
@@ -185,6 +195,25 @@ class SemanticRelation:
         if not self.anchor:
             msg = "SemanticRelation.anchor must be non-empty"
             raise ValueError(msg)
+
+    @property
+    def src(self) -> Term:
+        """The entry's term, with the section it sits in."""
+        return Term(
+            self.lang_code,
+            self.src_headword,
+            self.src_section,
+            self.src_is_reconstructed,
+        )
+
+    @property
+    def dst(self) -> Term:
+        """The listed word's term."""
+        return Term(
+            self.lang_code,
+            self.dst_headword,
+            is_reconstructed=self.dst_is_reconstructed,
+        )
 
 
 @dataclass(frozen=True, slots=True)
