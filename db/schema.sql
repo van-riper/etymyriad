@@ -64,13 +64,15 @@ CREATE TABLE sense (
 CREATE INDEX sense_term_idx ON sense (term_id);
 
 -- Wiktionary's etymology prose for one section, verbatim; a section
--- with no prose has no row.
+-- with no prose has no row. An unnumbered page can state several
+-- etymologies under section 0, so a section may hold several rows.
 CREATE TABLE etymology (
     term_id INTEGER  NOT NULL REFERENCES term (id),
     section SMALLINT NOT NULL,
-    text    TEXT     NOT NULL,
-    PRIMARY KEY (term_id, section)
+    text    TEXT     NOT NULL
 );
+
+CREATE INDEX etymology_term_idx ON etymology (term_id);
 
 -- Wiktionary's entry-level categories, for lemma entries only. Names
 -- are stored once; term_category joins them to terms.

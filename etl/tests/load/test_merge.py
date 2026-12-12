@@ -344,12 +344,18 @@ def _prose_term(headword: str, section: int, text: str | None) -> Term:
     )
 
 
-def test_etymology_text_lands_once_per_section(db_url: str) -> None:
-    """Entries of one section share one row; no text stores no row."""
+def test_etymology_text_lands_once_per_distinct_text(db_url: str) -> None:
+    """Equal texts share a row, differing ones each keep theirs.
+
+    Unnumbered pages can state several etymologies under section 0, so
+    a section is not a key.
+    """
     items: list[GraphItem] = [
         _prose_term("bank", 1, "From Old Norse.\n"),
         _prose_term("bank", 1, "From Old Norse.\n"),
         _prose_term("bank", 2, "From Italian."),
+        _prose_term("bank", 0, "From Dutch."),
+        _prose_term("bank", 0, "From German."),
         _prose_term("bank", 3, None),
         _prose_term("dog", 0, None),
     ]
@@ -357,8 +363,13 @@ def test_etymology_text_lands_once_per_section(db_url: str) -> None:
     assert _rows(
         db_url,
         "SELECT t.headword, e.section, e.text FROM etymology e"
-        " JOIN term t ON t.id = e.term_id ORDER BY e.section",
-    ) == [("bank", 1, "From Old Norse.\n"), ("bank", 2, "From Italian.")]
+        " JOIN term t ON t.id = e.term_id ORDER BY e.section, e.text",
+    ) == [
+        ("bank", 0, "From Dutch."),
+        ("bank", 0, "From German."),
+        ("bank", 1, "From Old Norse.\n"),
+        ("bank", 2, "From Italian."),
+    ]
 
 
 def test_categories_land_deduplicated_and_joined(db_url: str) -> None:
