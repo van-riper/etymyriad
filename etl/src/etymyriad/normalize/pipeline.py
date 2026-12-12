@@ -216,7 +216,7 @@ def normalize(
     a Hant/Hans pair folds into one), and a word another edge already
     links to the character gets none.
 
-    Each word an entry lists as a synonym, antonym, hypernym, or hyponym
+    Each word an entry lists as a synonym, antonym, or other relation
     follows as a semantic relation. A relation never counts as a
     structural edge, so an entry with only relations still yields its
     own term.

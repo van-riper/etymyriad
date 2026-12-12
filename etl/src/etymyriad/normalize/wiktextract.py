@@ -40,7 +40,7 @@ class _WiktextractFormOf(msgspec.Struct, omit_defaults=True):
 
 
 class WiktextractRelatedWord(msgspec.Struct, omit_defaults=True):
-    """One synonym, antonym, hypernym, or hyponym item."""
+    """One item of a semantic relation list."""
 
     word: str = ""
 
@@ -65,6 +65,10 @@ class WiktextractSense(msgspec.Struct, omit_defaults=True):
     antonyms: list[WiktextractRelatedWord] = []
     hypernyms: list[WiktextractRelatedWord] = []
     hyponyms: list[WiktextractRelatedWord] = []
+    meronyms: list[WiktextractRelatedWord] = []
+    holonyms: list[WiktextractRelatedWord] = []
+    related: list[WiktextractRelatedWord] = []
+    coordinate_terms: list[WiktextractRelatedWord] = []
 
     @property
     def is_form_of(self) -> bool:
@@ -112,6 +116,10 @@ class WiktextractEntry(msgspec.Struct, omit_defaults=True):
         antonyms: Its entry-level Antonyms list.
         hypernyms: Its entry-level Hypernyms list.
         hyponyms: Its entry-level Hyponyms list.
+        meronyms: Its entry-level Meronyms list.
+        holonyms: Its entry-level Holonyms list.
+        related: Its entry-level Related terms list.
+        coordinate_terms: Its entry-level Coordinate terms list.
     """
 
     word: _NonEmptyText
@@ -130,6 +138,10 @@ class WiktextractEntry(msgspec.Struct, omit_defaults=True):
     antonyms: list[WiktextractRelatedWord] = []
     hypernyms: list[WiktextractRelatedWord] = []
     hyponyms: list[WiktextractRelatedWord] = []
+    meronyms: list[WiktextractRelatedWord] = []
+    holonyms: list[WiktextractRelatedWord] = []
+    related: list[WiktextractRelatedWord] = []
+    coordinate_terms: list[WiktextractRelatedWord] = []
 
     @property
     def section(self) -> int:

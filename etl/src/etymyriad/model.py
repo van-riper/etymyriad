@@ -45,6 +45,10 @@ class RelationKind(StrEnum):
     ANTONYM = "antonym"
     HYPERNYM = "hypernym"
     HYPONYM = "hyponym"
+    MERONYM = "meronym"
+    HOLONYM = "holonym"
+    RELATED = "related"
+    COORDINATE_TERM = "coordinate_term"
 
 
 MAX_SECTION = 32_767

@@ -173,7 +173,8 @@ build every citation.
   and a claim two etymologies share counts for neither. `piece_order` is the
   1-based position of a morpheme in a multi-piece template. A check constraint
   forbids self-loops, since a tree node cannot be its own parent.
-- `relation`: a synonym, antonym, hypernym, or hyponym that a page lists, from
+- `relation`: a synonym, antonym, hypernym, hyponym, meronym, holonym, related
+  term, or coordinate term that a page lists, from
   the entry's own lists or a sense's. It is its own table, so tree
   walks and the random-word picker never see it. The src carries the entry's
   etymology section where the source states one, and the dst is a word of the

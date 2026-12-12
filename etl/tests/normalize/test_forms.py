@@ -152,20 +152,28 @@ def test_form_and_alt_senses_link_their_target(
                 "en",
                 etymology_number="2",
                 synonyms=[{"word": "large"}, {"word": "-"}],
+                related=[{"word": "bigger"}],
+                coordinate_terms=[{"word": "tall"}],
                 senses=[
                     {
                         "glosses": ["x"],
                         "antonyms": [{"word": "small"}],
                         "hypernyms": [{"word": "size"}],
                         "hyponyms": [{"word": "huge"}],
+                        "meronyms": [{"word": "part"}],
+                        "holonyms": [{"word": "whole"}],
                     }
                 ],
             ),
             [
                 (RelationKind.SYNONYM, "large", 2, "synonyms:0"),
+                (RelationKind.RELATED, "bigger", 2, "related:0"),
+                (RelationKind.COORDINATE_TERM, "tall", 2, "coordinate_terms:0"),
                 (RelationKind.ANTONYM, "small", 2, "senses:0:antonyms:0"),
                 (RelationKind.HYPERNYM, "size", 2, "senses:0:hypernyms:0"),
                 (RelationKind.HYPONYM, "huge", 2, "senses:0:hyponyms:0"),
+                (RelationKind.MERONYM, "part", 2, "senses:0:meronyms:0"),
+                (RelationKind.HOLONYM, "whole", 2, "senses:0:holonyms:0"),
             ],
             id="en-big",
         ),
@@ -173,11 +181,6 @@ def test_form_and_alt_senses_link_their_target(
             entry("big", "en", synonyms=[{"word": "big"}]),
             [],
             id="a-word-is-no-synonym-of-itself",
-        ),
-        pytest.param(
-            entry("big", "en", related=[{"word": "bigger"}]),
-            [],
-            id="related-terms-are-not-stored",
         ),
     ],
 )

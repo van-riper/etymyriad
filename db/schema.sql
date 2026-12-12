@@ -142,7 +142,11 @@ CREATE TYPE relation_kind AS ENUM (
     'synonym',
     'antonym',
     'hypernym',
-    'hyponym'
+    'hyponym',
+    'meronym',
+    'holonym',
+    'related',
+    'coordinate_term'
 );
 
 -- A cited link from one word to another of its language, listed on the

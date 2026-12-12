@@ -1,7 +1,8 @@
 """Build the links an entry's senses and word lists state.
 
 Form-of and alt-of senses give edges; the Synonyms, Antonyms, Hypernyms,
-and Hyponyms lists give semantic relations.
+Hyponyms, Meronyms, Holonyms, Related terms, and Coordinate terms lists
+give semantic relations.
 """
 
 import re
@@ -158,6 +159,10 @@ _RELATION_LISTS = (
     ("antonyms", RelationKind.ANTONYM),
     ("hypernyms", RelationKind.HYPERNYM),
     ("hyponyms", RelationKind.HYPONYM),
+    ("meronyms", RelationKind.MERONYM),
+    ("holonyms", RelationKind.HOLONYM),
+    ("related", RelationKind.RELATED),
+    ("coordinate_terms", RelationKind.COORDINATE_TERM),
 )
 
 
@@ -166,7 +171,7 @@ def _relations_in_lists(
     anchor_prefix: str,
     page_term: Term,
 ) -> Iterator[SemanticRelation]:
-    """Yield a relation for each listed word in a holder's four lists."""
+    """Yield a relation for each listed word in a holder's relation lists."""
     for list_name, kind in _RELATION_LISTS:
         words: list[WiktextractRelatedWord] = getattr(holder, list_name)
         for index, item in enumerate(words):
