@@ -47,10 +47,13 @@ class Sense:
     Attributes:
         part_of_speech: Wiktextract's `pos`, when known.
         gloss: The entry's first gloss, or None.
+        tags: The tags Wiktionary states for the sense holding that
+            gloss (archaic, slang, UK, ...), verbatim.
     """
 
     part_of_speech: str | None = None
     gloss: str | None = None
+    tags: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

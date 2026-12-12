@@ -313,7 +313,12 @@ def test_soft_redirect_folds_into_the_one_real_page_it_names(
 
 def test_sections_land_on_edge_and_sense(db_url: str) -> None:
     """Sections reach the edge and sense rows."""
-    dst = Term("en", "bank", section=2, senses=(Sense("noun", "a slope"),))
+    dst = Term(
+        "en",
+        "bank",
+        section=2,
+        senses=(Sense("noun", "a slope", ("archaic", "UK")),),
+    )
     edge = EtymEdge(
         Term("non", "bakki"),
         dst,
@@ -325,8 +330,14 @@ def test_sections_land_on_edge_and_sense(db_url: str) -> None:
         (0, 2)
     ]
     assert _rows(
-        db_url, "SELECT section, part_of_speech, gloss FROM sense"
-    ) == [(2, "noun", "a slope")]
+        db_url, "SELECT section, part_of_speech, gloss, tags FROM sense"
+    ) == [(2, "noun", "a slope", ["archaic", "UK"])]
+
+
+def test_untagged_sense_stores_an_empty_array(db_url: str) -> None:
+    """A sense with no tags lands as an empty array, not NULL."""
+    _load(db_url, [Term("en", "dog", senses=(Sense("noun", "a canine"),))])
+    assert _rows(db_url, "SELECT tags FROM sense") == [([],)]
 
 
 @pytest.mark.parametrize(

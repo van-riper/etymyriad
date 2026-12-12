@@ -19,7 +19,9 @@ _EDGE = EtymEdge(
         "en",
         "aqua",
         section=2,
-        senses=(Sense(part_of_speech="noun", gloss="water"),),
+        senses=(
+            Sense(part_of_speech="noun", gloss="water", tags=("archaic",)),
+        ),
     ),
     rel_type=RelType.BORROWED,
     anchor="etymology_templates:0:bor",

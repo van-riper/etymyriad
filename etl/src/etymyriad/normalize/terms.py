@@ -225,12 +225,13 @@ def term_of_entry(entry: WiktextractEntry) -> Term:
             is_reconstructed=is_reconstructed,
             redirect_headword=targets[0] if len(targets) == 1 else None,
         )
+    gloss, tags = entry.first_gloss_and_tags
     return Term(
         lang_code=lang_code,
         headword=headword,
         section=entry.section,
         is_reconstructed=is_reconstructed,
-        senses=(Sense(part_of_speech=entry.pos, gloss=entry.first_gloss),),
+        senses=(Sense(part_of_speech=entry.pos, gloss=gloss, tags=tags),),
     )
 
 

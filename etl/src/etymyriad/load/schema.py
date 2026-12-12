@@ -18,6 +18,7 @@ _STAGING_DDL_SQL = """
         is_reconstructed BOOLEAN NOT NULL,
         part_of_speech TEXT,
         gloss TEXT,
+        tags TEXT[] NOT NULL,
         has_sense BOOLEAN NOT NULL,
         titled_headword TEXT,
         redirect_headword TEXT

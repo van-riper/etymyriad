@@ -122,17 +122,21 @@ class WiktextractEntry(msgspec.Struct, omit_defaults=True):
         return self.original_title.startswith("Reconstruction:")
 
     @property
-    def first_gloss(self) -> str | None:
-        """The first gloss that is not a rendered table, or None.
+    def first_gloss_and_tags(self) -> tuple[str | None, tuple[str, ...]]:
+        """The first gloss that is not a rendered table, with its tags.
 
         A Korean syllable's sense opens on its Hanja reading table,
         which Wiktextract flattens into a "More information..." gloss.
+
+        Returns:
+            The gloss and the tags of the sense holding it, or
+            (None, ()) when no sense has one.
         """
         for sense in self.senses:
             for gloss in sense.glosses or ():
                 if not gloss.startswith(_TABLE_GLOSS_PREFIX):
-                    return gloss
-        return None
+                    return gloss, tuple(sense.tags)
+        return None, ()
 
 
 def _struct_in(annotation: object) -> type[msgspec.Struct] | None:

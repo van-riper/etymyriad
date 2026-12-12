@@ -124,8 +124,8 @@ _MERGE_TERMS_SQL = """
 """
 
 _MERGE_SENSES_SQL = """
-    INSERT INTO sense (term_id, section, part_of_speech, gloss)
-    SELECT DISTINCT term.id, s.section, s.part_of_speech, s.gloss
+    INSERT INTO sense (term_id, section, part_of_speech, gloss, tags)
+    SELECT DISTINCT term.id, s.section, s.part_of_speech, s.gloss, s.tags
     FROM stg_term AS s
     JOIN language ON language.code = s.lang_code
     JOIN term ON term.language_id = language.id

@@ -10,6 +10,7 @@ export interface Sense {
   section: number;
   partOfSpeech: string | null;
   gloss: string | null;
+  tags?: string[];
 }
 
 export interface Term {
@@ -30,6 +31,7 @@ export interface TermSummary {
   section: number;
   partOfSpeech: string | null;
   gloss: string | null;
+  tags?: string[];
 }
 
 // Mirrors db/schema.sql's edge_type enum.
@@ -102,6 +104,7 @@ export interface TreeNode {
   langName: string;
   headword: string;
   gloss: string | null;
+  tags?: string[];
   isReconstructed: boolean;
   isRedlink: boolean;
   depth: number;

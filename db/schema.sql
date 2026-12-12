@@ -57,7 +57,8 @@ CREATE TABLE sense (
     term_id        INTEGER NOT NULL REFERENCES term (id),
     section        SMALLINT NOT NULL DEFAULT 0,
     part_of_speech TEXT,
-    gloss          TEXT
+    gloss          TEXT,
+    tags           TEXT[] NOT NULL DEFAULT '{}'
 );
 
 CREATE INDEX sense_term_idx ON sense (term_id);

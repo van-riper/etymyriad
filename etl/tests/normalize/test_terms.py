@@ -71,6 +71,27 @@ def test_gloss_is_the_first_real_gloss(
     assert term_of_entry(record).senses[0].gloss == gloss
 
 
+def test_tags_come_from_the_sense_holding_the_first_gloss() -> None:
+    """The tags are those Wiktextract states for the first glossed sense."""
+    record = entry(
+        "gaol",
+        "en",
+        pos="noun",
+        senses=[
+            {"tags": ["no-gloss"]},
+            {"glosses": ["A jail."], "tags": ["archaic", "UK"]},
+            {"glosses": ["A cell."], "tags": ["slang"]},
+        ],
+    )
+    assert term_of_entry(record).senses[0].tags == ("archaic", "UK")
+
+
+def test_tags_are_empty_when_the_sense_states_none() -> None:
+    """A sense with no tags stores an empty tuple."""
+    record = entry("dog", "en", pos="noun", senses=[{"glosses": ["x"]}])
+    assert term_of_entry(record).senses[0].tags == ()
+
+
 @pytest.mark.parametrize(
     ("record", "expected"),
     [
