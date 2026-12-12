@@ -232,6 +232,7 @@ def term_of_entry(entry: WiktextractEntry) -> Term:
         section=entry.section,
         is_reconstructed=is_reconstructed,
         senses=(Sense(part_of_speech=entry.pos, gloss=gloss, tags=tags),),
+        etymology_text=entry.etymology_text or None,
     )
 
 

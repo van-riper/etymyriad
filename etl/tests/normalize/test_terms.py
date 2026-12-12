@@ -86,6 +86,20 @@ def test_tags_come_from_the_sense_holding_the_first_gloss() -> None:
     assert term_of_entry(record).senses[0].tags == ("archaic", "UK")
 
 
+def test_term_carries_the_entry_etymology_text_verbatim() -> None:
+    """The prose is kept as the dump spells it, newlines included."""
+    text = "From Old English  gaol.\nSee also jail.\n"
+    record = entry("gaol", "en", pos="noun", etymology_text=text)
+    assert term_of_entry(record).etymology_text == text
+
+
+def test_etymology_text_is_none_when_absent_or_empty() -> None:
+    """Neither a missing nor an empty text counts as prose."""
+    assert term_of_entry(entry("dog", "en")).etymology_text is None
+    empty = entry("dog", "en", etymology_text="")
+    assert term_of_entry(empty).etymology_text is None
+
+
 def test_tags_are_empty_when_the_sense_states_none() -> None:
     """A sense with no tags stores an empty tuple."""
     record = entry("dog", "en", pos="noun", senses=[{"glosses": ["x"]}])

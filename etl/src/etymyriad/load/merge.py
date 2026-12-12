@@ -133,6 +133,16 @@ _MERGE_SENSES_SQL = """
     WHERE s.has_sense
 """
 
+_MERGE_ETYMOLOGIES_SQL = """
+    INSERT INTO etymology (term_id, section, text)
+    SELECT DISTINCT term.id, s.section, s.etymology_text
+    FROM stg_term AS s
+    JOIN language ON language.code = s.lang_code
+    JOIN term ON term.language_id = language.id
+             AND term.headword = s.headword
+    WHERE s.has_sense AND s.etymology_text IS NOT NULL
+"""
+
 # A claim two sections of one page both state names neither, so only
 # claims unique to one section survive. The edge merge's planner can
 # misjudge its row count as one and nest-loop into these tables, so
@@ -452,6 +462,7 @@ def merge_staged_data(
         ("merge terms", _MERGE_TERMS_SQL),
         ("analyze terms", "ANALYZE term"),
         ("merge senses", _MERGE_SENSES_SQL),
+        ("merge etymologies", _MERGE_ETYMOLOGIES_SQL),
         ("stage section picks", STAGE_SECTION_PICKS_SQL),
         (
             "analyze section picks",

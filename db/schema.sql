@@ -63,6 +63,15 @@ CREATE TABLE sense (
 
 CREATE INDEX sense_term_idx ON sense (term_id);
 
+-- Wiktionary's etymology prose for one section, verbatim; a section
+-- with no prose has no row.
+CREATE TABLE etymology (
+    term_id INTEGER  NOT NULL REFERENCES term (id),
+    section SMALLINT NOT NULL,
+    text    TEXT     NOT NULL,
+    PRIMARY KEY (term_id, section)
+);
+
 -- Mirrors the relations Wiktionary encodes in its etymology templates.
 CREATE TYPE edge_type AS ENUM (
     'inherited',              -- {{inh}}

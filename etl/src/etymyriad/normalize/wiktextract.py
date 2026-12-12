@@ -93,6 +93,7 @@ class WiktextractEntry(msgspec.Struct, omit_defaults=True):
         pos: The part of speech.
         redirects: The pages a soft-redirect entry sends readers to.
         senses: The entry's senses.
+        etymology_text: The etymology section's prose.
         etymology_templates: The templates its etymology section uses.
         descendants: Its Descendants list, nested.
         derived: Its Derived terms list.
@@ -106,6 +107,7 @@ class WiktextractEntry(msgspec.Struct, omit_defaults=True):
     pos: str | None = None
     redirects: list[str] = []
     senses: list[WiktextractSense] = []
+    etymology_text: str | None = None
     etymology_templates: list[WiktextractTemplate] = []
     descendants: list[WiktextractLinkedTerm] = []
     derived: list[WiktextractLinkedTerm] = []

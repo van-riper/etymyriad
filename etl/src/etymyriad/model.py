@@ -73,6 +73,7 @@ class Term:
         variety_code: The etymology-only variety a template named (e.g.
             "la-lat"), or None.
         senses: The entry's own senses; empty for a template reference.
+        etymology_text: The entry's etymology prose, verbatim, or None.
         redirect_headword: The one same-language page a soft-redirect
             page points readers to, or None.
     """
@@ -83,6 +84,7 @@ class Term:
     is_reconstructed: bool = False
     variety_code: str | None = None
     senses: tuple[Sense, ...] = ()
+    etymology_text: str | None = None
     redirect_headword: str | None = None
 
     def __post_init__(self) -> None:

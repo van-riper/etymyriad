@@ -28,7 +28,12 @@ _EDGE = EtymEdge(
     piece_order=None,
     src_wiktionary_id="water",
 )
-_LONE = Term("en", "onomatopoeia", senses=(Sense("noun", "a word"),))
+_LONE = Term(
+    "en",
+    "onomatopoeia",
+    senses=(Sense("noun", "a word"),),
+    etymology_text="From Ancient Greek.\n",
+)
 _ID_CLAIM = SectionClaim(Term("en", "or", section=3), wiktionary_id="gold")
 _LISTING_CLAIM = SectionClaim(
     Term("enm", "or", section=1), listed=Term("en", "or")
@@ -51,7 +56,7 @@ def test_writes_compact_utf8_lines(tmp_path: Path) -> None:
     assert path.read_text(encoding="utf-8") == (
         '{"lang_code":"grc","headword":"ἄκρος","section":0,'
         '"is_reconstructed":false,"variety_code":null,"senses":[],'
-        '"redirect_headword":null}\n'
+        '"etymology_text":null,"redirect_headword":null}\n'
     )
 
 

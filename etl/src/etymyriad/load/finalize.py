@@ -82,7 +82,7 @@ def vacuum_analyze(connection: psycopg.Connection) -> None:
     VACUUM can't run inside a transaction, so each table is its own
     autocommit statement.
     """
-    for table in ("term", "sense", "edge", "pickable_term"):
+    for table in ("term", "sense", "etymology", "edge", "pickable_term"):
         with logged_step(f"vacuum {table}"):
             connection.execute(
                 psycopg.sql.SQL("VACUUM (ANALYZE) loading.{}").format(

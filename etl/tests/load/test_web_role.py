@@ -26,6 +26,7 @@ _WEB_TABLES = (
     "dataset",
     "term",
     "sense",
+    "etymology",
     "edge",
     "pickable_term",
 )

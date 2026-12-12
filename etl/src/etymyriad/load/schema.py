@@ -19,6 +19,7 @@ _STAGING_DDL_SQL = """
         part_of_speech TEXT,
         gloss TEXT,
         tags TEXT[] NOT NULL,
+        etymology_text TEXT,
         has_sense BOOLEAN NOT NULL,
         titled_headword TEXT,
         redirect_headword TEXT

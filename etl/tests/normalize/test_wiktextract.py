@@ -118,6 +118,7 @@ def test_field_paths_list_every_field_the_struct_reads() -> None:
         "etymology_templates",
         "etymology_templates.args",
         "etymology_templates.name",
+        "etymology_text",
         "lang_code",
         "original_title",
         "pos",

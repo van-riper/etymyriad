@@ -334,6 +334,33 @@ def test_sections_land_on_edge_and_sense(db_url: str) -> None:
     ) == [(2, "noun", "a slope", ["archaic", "UK"])]
 
 
+def _prose_term(headword: str, section: int, text: str | None) -> Term:
+    return Term(
+        "en",
+        headword,
+        section=section,
+        senses=(Sense("noun", "x"),),
+        etymology_text=text,
+    )
+
+
+def test_etymology_text_lands_once_per_section(db_url: str) -> None:
+    """Entries of one section share one row; no text stores no row."""
+    items: list[GraphItem] = [
+        _prose_term("bank", 1, "From Old Norse.\n"),
+        _prose_term("bank", 1, "From Old Norse.\n"),
+        _prose_term("bank", 2, "From Italian."),
+        _prose_term("bank", 3, None),
+        _prose_term("dog", 0, None),
+    ]
+    _load(db_url, items)
+    assert _rows(
+        db_url,
+        "SELECT t.headword, e.section, e.text FROM etymology e"
+        " JOIN term t ON t.id = e.term_id ORDER BY e.section",
+    ) == [("bank", 1, "From Old Norse.\n"), ("bank", 2, "From Italian.")]
+
+
 def test_untagged_sense_stores_an_empty_array(db_url: str) -> None:
     """A sense with no tags lands as an empty array, not NULL."""
     _load(db_url, [Term("en", "dog", senses=(Sense("noun", "a canine"),))])
