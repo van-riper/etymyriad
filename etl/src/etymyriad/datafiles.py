@@ -18,7 +18,7 @@ def data_path() -> Path:
     Returns:
         Its path in `DATA_DIR`, whether or not it exists.
     """
-    return DATA_DIR / "etymyriad-data.jsonl"
+    return DATA_DIR / "etymyriad-data.jsonl.zst"
 
 
 def default_log_path(command: str, started_at: datetime) -> Path:
@@ -84,7 +84,7 @@ def edges_path() -> Path:
     Returns:
         Its path in `DATA_DIR`, whether or not it exists.
     """
-    return DATA_DIR / "etymyriad-edges.jsonl"
+    return DATA_DIR / "etymyriad-edges.jsonl.zst"
 
 
 def is_current(edges: Path, dump: Path) -> bool:
@@ -149,7 +149,7 @@ def fields_path(data_file: Path) -> Path:
     Returns:
         The `.fields.json` path beside the dump.
     """
-    stem = data_file.name.removesuffix(".jsonl")
+    stem = data_file.name.removesuffix(".zst").removesuffix(".jsonl")
     return data_file.with_name(f"{stem}.fields.json")
 
 

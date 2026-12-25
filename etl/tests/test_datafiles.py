@@ -36,9 +36,14 @@ def test_staged_path_leaves_nothing_when_the_block_raises(
     assert list(tmp_path.iterdir()) == []
 
 
-def test_fields_round_trip_beside_the_data_file(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "name", ["etymyriad-data.jsonl", "etymyriad-data.jsonl.zst"]
+)
+def test_fields_round_trip_beside_the_data_file(
+    tmp_path: Path, name: str
+) -> None:
     """A sidecar sits next to its data file and reads back as written."""
-    data_file = tmp_path / "etymyriad-data.jsonl"
+    data_file = tmp_path / name
     datafiles.write_fields(data_file, ["word", "senses.tags"])
     assert datafiles.fields_path(data_file).name == (
         "etymyriad-data.fields.json"
@@ -88,7 +93,7 @@ def test_local_dump_date_is_none_without_a_raw_dump(data_dir: Path) -> None:
     """A missing data directory or no raw dump in it means nothing local."""
     assert datafiles.local_dump_date() is None
     data_dir.mkdir()
-    (data_dir / "etymyriad-data.jsonl").write_text("", encoding="utf-8")
+    (data_dir / "etymyriad-data.jsonl.zst").write_text("", encoding="utf-8")
     assert datafiles.local_dump_date() is None
 
 
@@ -140,16 +145,16 @@ _PARSED_FIELDS = frozenset({"word", "senses.form_of.word"})
     ("dump_name", "sidecar", "expected_error"),
     [
         pytest.param(
-            "data/etymyriad-data.jsonl", None, "has no", id="no-sidecar"
+            "data/etymyriad-data.jsonl.zst", None, "has no", id="no-sidecar"
         ),
         pytest.param(
-            "data/etymyriad-data.jsonl",
+            "data/etymyriad-data.jsonl.zst",
             {"word"},
             "(senses.form_of.word)",
             id="missing-field",
         ),
         pytest.param(
-            "data/etymyriad-data.jsonl",
+            "data/etymyriad-data.jsonl.zst",
             {*_PARSED_FIELDS, "retired"},
             None,
             id="retired-field",
@@ -190,11 +195,11 @@ def test_missing_fields_error_resolves_a_relative_default_dump(
 ) -> None:
     """A relative path to the default dump still needs its sidecar."""
     (tmp_path / "data").mkdir()
-    (tmp_path / "data" / "etymyriad-data.jsonl").write_text("", "utf-8")
+    (tmp_path / "data" / "etymyriad-data.jsonl.zst").write_text("", "utf-8")
     monkeypatch.chdir(tmp_path)
 
     error = datafiles.missing_fields_error(
-        Path("data/etymyriad-data.jsonl"), _PARSED_FIELDS
+        Path("data/etymyriad-data.jsonl.zst"), _PARSED_FIELDS
     )
 
     assert error is not None

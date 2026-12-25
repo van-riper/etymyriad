@@ -2,6 +2,7 @@
 
 import itertools
 import logging
+from compression import zstd
 from typing import TYPE_CHECKING
 
 import pytest
@@ -71,6 +72,14 @@ def test_round_trips_edges_terms_and_claims(tmp_path: Path) -> None:
     ]
     assert write_edges(path, items) == 6
     assert list(read_edges(path)) == items
+
+
+def test_a_zst_edge_file_is_compressed(tmp_path: Path) -> None:
+    """A .zst path holds zstd frames that read back equal."""
+    path = tmp_path / "edges.jsonl.zst"
+    write_edges(path, [_EDGE, _LONE])
+    assert len(zstd.decompress(path.read_bytes()).splitlines()) == 2
+    assert list(read_edges(path)) == [_EDGE, _LONE]
 
 
 def test_writes_compact_utf8_lines(tmp_path: Path) -> None:

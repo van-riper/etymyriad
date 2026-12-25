@@ -301,7 +301,9 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Keep registry languages and parser fields of a combined dump.",
     )
     filter_parser.add_argument(
-        "--input", required=True, help="Combined dump path (.jsonl or .gz)."
+        "--input",
+        required=True,
+        help="Combined dump path (.jsonl, .gz, or .zst).",
     )
     sync_languages = subparsers.add_parser(
         "sync-languages",
@@ -318,7 +320,9 @@ def _build_parser() -> argparse.ArgumentParser:
     normalize_parser.add_argument(
         "--edges",
         type=Path,
-        help=("Edge JSONL output path (default: data/etymyriad-edges.jsonl)."),
+        help=(
+            "Edge JSONL output path (default: data/etymyriad-edges.jsonl.zst)."
+        ),
     )
     load_parser = subparsers.add_parser(
         "load", help="Load an edge file into Postgres."
@@ -350,7 +354,7 @@ def _build_parser() -> argparse.ArgumentParser:
         type=Path,
         help=(
             "Edge JSONL path, reused if it is newer than the dump "
-            "(default: data/etymyriad-edges.jsonl)."
+            "(default: data/etymyriad-edges.jsonl.zst)."
         ),
     )
     for edge_reader in (load_parser, crosscheck):
@@ -358,7 +362,8 @@ def _build_parser() -> argparse.ArgumentParser:
             "--edges",
             type=Path,
             help=(
-                "Edge JSONL input path (default: data/etymyriad-edges.jsonl)."
+                "Edge JSONL input path "
+                "(default: data/etymyriad-edges.jsonl.zst)."
             ),
         )
     all_parser.add_argument(

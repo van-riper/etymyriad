@@ -8,12 +8,13 @@ re-parsing the dump. One JSON object per line keeps the file streamable.
 
 import logging
 import time
+from compression import zstd
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import msgspec
 
-from etymyriad.config import PROGRESS_LOG_INTERVAL
+from etymyriad.config import PROGRESS_LOG_INTERVAL, ZSTD_LEVEL
 from etymyriad.datafiles import staged_path
 from etymyriad.model import EtymEdge, SectionClaim, SemanticRelation, Term
 
@@ -80,7 +81,8 @@ def write_edges(
 ) -> int:
     """Write edges to a JSONL file, one per line.
 
-    The file appears only once complete; a failed run leaves none.
+    A `.zst`-suffixed path is zstd-compressed. The file appears only once
+    complete; a failed run leaves none.
 
     Args:
         path: Destination file path.
@@ -96,9 +98,14 @@ def write_edges(
     """
     count = 0
     started_seconds = time.monotonic()
+    path = Path(path)
     with (
-        staged_path(Path(path)) as staged,
-        staged.open("wb") as handle,
+        staged_path(path) as staged,
+        (
+            zstd.open(staged, "wb", level=ZSTD_LEVEL)
+            if path.suffix == ".zst"
+            else staged.open("wb")
+        ) as handle,
     ):
         for item in edges:
             handle.write(item_to_json(item))
@@ -114,13 +121,17 @@ def write_edges(
 def read_edges(path: str | Path) -> Iterator[GraphItem]:
     """Stream edges from a JSONL file written by `write_edges`.
 
+    A `.zst`-suffixed path is decompressed.
+
     Args:
         path: Source file path.
 
     Yields:
         One item per non-empty line.
     """
-    with Path(path).open("rb") as handle:
+    path = Path(path)
+    opener = zstd.open if path.suffix == ".zst" else Path.open
+    with opener(path, "rb") as handle:
         for line in handle:
             stripped = line.strip()
             if stripped:

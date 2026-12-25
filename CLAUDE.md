@@ -20,7 +20,7 @@ that users see.
 ## Current status
 
 - The ETL loads every language the registry knows from the Wiktextract dump,
-  trimmed to the fields the parser reads (`data/etymyriad-data.jsonl`,
+  trimmed to the fields the parser reads (`data/etymyriad-data.jsonl.zst`,
   gitignored, built by `filter`). `load` takes the dump date from the raw
   dump's file name, and every citation names it. kaikki.org serves only its
   latest dump, so `fetch-dump` keeps the dump you downloaded.
@@ -157,7 +157,7 @@ uv run etymyriad sync-languages  # refresh languages/registry.json
                                   # from Wiktionary + Wikidata; once per
                                   # dump refresh, then commit the diff
 uv run etymyriad normalize   # filtered dump ->
-                              # data/etymyriad-edges.jsonl; run once per
+                              # data/etymyriad-edges.jsonl.zst; run once per
                               # dump or parser change
 # load and crosscheck take the dump date from the raw dump's file name; all
 # and fetch-dump read kaikki.org, so they need network access
@@ -205,7 +205,7 @@ git push origin main vX.Y.Z              # the tag deploys production
   a Cloudflare secret (`npx wrangler secret put DATABASE_URL` from `web/`) for
   the read-only `web_readonly` role, never the owner.
 - `DATABASE_URL` defaults to the standard local dev DB in source (`db.ts`,
-  `config.py`), and every ETL reader reads `data/etymyriad-data.jsonl`.
+  `config.py`), and every ETL reader reads `data/etymyriad-data.jsonl.zst`.
   `.env`/`.env.example` exist only to override `DATABASE_URL` for a single
   machine.
   Never put a live Neon URL in `.env`; pass it inline for a one-off command

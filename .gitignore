@@ -26,6 +26,7 @@ data/
 *.jsonl
 *.bz2
 *.gz
+*.zst
 *.sql.dump
 *.dump
 

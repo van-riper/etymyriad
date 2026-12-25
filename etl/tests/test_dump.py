@@ -4,6 +4,7 @@ import gzip
 import itertools
 import logging
 import os
+from compression import zstd
 from typing import TYPE_CHECKING
 
 import httpx
@@ -22,6 +23,7 @@ from etymyriad.dump import (
 from etymyriad.normalize import field_paths
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
 _PAGE = (
@@ -250,14 +252,28 @@ def _write(path: Path, *lines: str) -> Path:
     return path
 
 
-def test_stream_reads_gzip_dump(tmp_path: Path) -> None:
-    """A .gz-suffixed dump is transparently decompressed."""
-    dump = tmp_path / "dump.jsonl.gz"
-    with gzip.open(dump, "wt", encoding="utf-8") as handle:
-        handle.write(
-            '{"word": "alpha", "lang_code": "en"}\n'
-            '{"word": "beta", "lang_code": "en"}\n'
+def _read_zstd(path: Path) -> str:
+    return zstd.decompress(path.read_bytes()).decode()
+
+
+@pytest.mark.parametrize(
+    ("name", "compress"),
+    [
+        pytest.param("dump.jsonl.gz", gzip.compress, id="gzip"),
+        pytest.param("dump.jsonl.zst", zstd.compress, id="zstd"),
+    ],
+)
+def test_stream_reads_a_compressed_dump(
+    tmp_path: Path, name: str, compress: Callable[[bytes], bytes]
+) -> None:
+    """A compressed dump is transparently decompressed."""
+    dump = tmp_path / name
+    dump.write_bytes(
+        compress(
+            b'{"word": "alpha", "lang_code": "en"}\n'
+            b'{"word": "beta", "lang_code": "en"}\n'
         )
+    )
     words = [entry.word for entry in stream_entries(dump)]
     assert words == ["alpha", "beta"]
 
@@ -341,8 +357,8 @@ def test_filter_dump_keeps_known_languages_trimmed(
     with caplog.at_level(logging.WARNING):
         assert filter_dump(source) == 2
 
-    output = data_dir / "etymyriad-data.jsonl"
-    assert output.read_text(encoding="utf-8") == (
+    output = data_dir / "etymyriad-data.jsonl.zst"
+    assert _read_zstd(output) == (
         '{"word":"etymology","lang_code":"en"}\n'
         '{"word":"ἄκρος","lang_code":"grc"}\n'
     )
@@ -356,17 +372,17 @@ def test_filter_dump_keeps_known_languages_trimmed(
 def test_filter_dump_can_refilter_its_own_output(data_dir: Path) -> None:
     """With one output path, re-filtering reads, then replaces, the file."""
     data_dir.mkdir()
-    output = _write(
-        data_dir / "etymyriad-data.jsonl",
-        '{"word": "aqua", "lang_code": "la"}',
-        '{"word": "zz", "lang_code": "xx-nonexistent"}',
+    output = data_dir / "etymyriad-data.jsonl.zst"
+    output.write_bytes(
+        zstd.compress(
+            b'{"word": "aqua", "lang_code": "la"}\n'
+            b'{"word": "zz", "lang_code": "xx-nonexistent"}\n'
+        )
     )
 
     assert filter_dump(output) == 1
 
-    assert output.read_text(encoding="utf-8") == (
-        '{"word":"aqua","lang_code":"la"}\n'
-    )
+    assert _read_zstd(output) == ('{"word":"aqua","lang_code":"la"}\n')
 
 
 _SERVED_DUMP_DATE = "2026-09-02"
@@ -458,13 +474,13 @@ def test_ensure_filtered_dump_filters_only_a_newer_raw_dump(
     raw = datafiles.raw_dump_path(_SERVED_DUMP_DATE)
     raw.write_bytes(gzip.compress(_AQUA_LINE))
     os.utime(raw, (2_000, 2_000))
-    output = data_dir / "etymyriad-data.jsonl"
+    output = data_dir / "etymyriad-data.jsonl.zst"
     if filtered_text is not None and filtered_age is not None:
-        output.write_text(filtered_text, encoding="utf-8")
+        output.write_bytes(zstd.compress(filtered_text.encode()))
         os.utime(output, (filtered_age, filtered_age))
     client, downloads = _kaikki_site([_SERVED_DUMP_DATE])
 
     assert ensure_filtered_dump(client) == output
 
-    assert output.read_text(encoding="utf-8") == expected_text
+    assert _read_zstd(output) == expected_text
     assert downloads == []

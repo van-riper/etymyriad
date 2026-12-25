@@ -10,6 +10,7 @@ import gzip
 import logging
 import re
 from collections import Counter
+from compression import zstd
 from datetime import date
 from pathlib import Path
 from time import monotonic
@@ -26,6 +27,7 @@ from etymyriad.config import (
     KAIKKI_RAWDATA_URL,
     UNMAPPED_LOG_LIMIT,
     USER_AGENT,
+    ZSTD_LEVEL,
 )
 from etymyriad.languages import is_known_language
 from etymyriad.normalize import WiktextractEntry, field_paths
@@ -185,7 +187,7 @@ def stream_entries(dump_path: str | Path) -> Iterator[WiktextractEntry]:
     rather than aborting a run that can take over an hour against the
     full dump.
     Iteration is lazy, so the whole dump never lands in memory. A
-    `.gz`-suffixed path is transparently decompressed.
+    `.gz` or `.zst` path is transparently decompressed.
 
     Args:
         dump_path: Path to the JSONL Wiktextract dump.
@@ -197,7 +199,8 @@ def stream_entries(dump_path: str | Path) -> Iterator[WiktextractEntry]:
         FileNotFoundError: If the dump path does not exist.
     """
     path = Path(dump_path)
-    opener = gzip.open if path.suffix == ".gz" else Path.open
+    openers = {".gz": gzip.open, ".zst": zstd.open}
+    opener = openers.get(path.suffix, Path.open)
     try:
         handle = opener(path, mode="rt", encoding="utf-8")
     except FileNotFoundError as e:
@@ -225,7 +228,7 @@ def stream_entries(dump_path: str | Path) -> Iterator[WiktextractEntry]:
 def _write_entries(path: Path, entries: Iterable[WiktextractEntry]) -> int:
     encoder = msgspec.json.Encoder()
     count = 0
-    with path.open("wb") as handle:
+    with zstd.open(path, "wb", level=ZSTD_LEVEL) as handle:
         for entry in entries:
             handle.write(encoder.encode(entry))
             handle.write(b"\n")
@@ -240,7 +243,7 @@ def filter_dump(source: str | Path) -> int:
     fields the parser reads, and logs how many each unknown code lost.
 
     Args:
-        source: Combined dump path (.jsonl or .gz).
+        source: Combined dump path (.jsonl, .gz, or .zst).
 
     Returns:
         How many entries were kept.

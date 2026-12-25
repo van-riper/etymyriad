@@ -4,6 +4,7 @@ import gzip
 import json
 import logging
 import os
+from compression import zstd
 from typing import TYPE_CHECKING, NamedTuple
 
 import psycopg
@@ -11,7 +12,7 @@ import pytest
 
 from etymyriad import datafiles
 from etymyriad.__main__ import main
-from etymyriad.edgefile import write_edges
+from etymyriad.edgefile import read_edges, write_edges
 from etymyriad.model import EtymEdge, RelType, Term
 from etymyriad.normalize import field_paths
 
@@ -157,11 +158,13 @@ def test_parse_defaults_to_the_filtered_dump(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Readers take data/etymyriad-data.jsonl."""
+    """Readers take data/etymyriad-data.jsonl.zst."""
     data_dir.mkdir()
-    (data_dir / "etymyriad-data.jsonl").write_text(
-        '{"word": "a", "lang_code": "en"}\n{"word": "b", "lang_code": "en"}\n',
-        encoding="utf-8",
+    (data_dir / "etymyriad-data.jsonl.zst").write_bytes(
+        zstd.compress(
+            b'{"word": "a", "lang_code": "en"}\n'
+            b'{"word": "b", "lang_code": "en"}\n'
+        )
     )
     _set_env(monkeypatch)
 
@@ -188,13 +191,13 @@ def test_normalize_writes_the_edge_file(
 ) -> None:
     """`normalize` writes the edge file it is given, or the default one."""
     _filtered_dump(data_dir, field_paths())
-    edges = tmp_path / (edges_name or "data/etymyriad-edges.jsonl")
+    edges = tmp_path / (edges_name or "data/etymyriad-edges.jsonl.zst")
     flag = [] if edges_name is None else ["--edges", str(edges)]
     _set_env(monkeypatch)
 
     assert main(["normalize", *flag]) == 0
 
-    assert edges.read_text().strip()
+    assert list(read_edges(edges))
 
 
 def test_load_streams_the_edge_file_dated_by_the_raw_dump(
@@ -260,13 +263,13 @@ def test_all_normalizes_into_the_edge_file_and_loads_it(
     """`all` writes the given or default edge file, then loads it."""
     calls = _stub_load_edges(monkeypatch)
     _filtered_dump(data_dir, field_paths())
-    edges = tmp_path / (edges_name or "data/etymyriad-edges.jsonl")
+    edges = tmp_path / (edges_name or "data/etymyriad-edges.jsonl.zst")
     flag = [] if edges_name is None else ["--edges", str(edges)]
     _set_env(monkeypatch)
 
     assert main(["all", *flag]) == 0
 
-    assert edges.read_text().strip()
+    assert list(read_edges(edges))
     assert calls[0][0]
     assert calls[0][1] == {"dump_date": "2026-06-01"}
 
@@ -302,7 +305,7 @@ def test_all_reparses_only_a_stale_or_forced_edge_file(
     """`all` loads a current edge file as is, and re-parses any other."""
     calls = _stub_load_edges(monkeypatch)
     _age(_filtered_dump(data_dir, field_paths()), 1_000)
-    edges = data_dir / "etymyriad-edges.jsonl"
+    edges = data_dir / "etymyriad-edges.jsonl.zst"
     write_edges(edges, [_INHERITED_EDGE])
     _age(edges, edges_age)
     _set_env(monkeypatch)
@@ -464,7 +467,7 @@ def test_edge_readers_need_a_current_default_edge_file(
     calls = _stub_load_edges(monkeypatch)
     _age(_filtered_dump(data_dir, field_paths()), 1_000)
     if has_edge_file:
-        edges = data_dir / "etymyriad-edges.jsonl"
+        edges = data_dir / "etymyriad-edges.jsonl.zst"
         write_edges(edges, [_INHERITED_EDGE])
         _age(edges, 2_000)
     _set_env(monkeypatch)
@@ -498,8 +501,8 @@ def _filtered_dump(
         The dump's path.
     """
     data_dir.mkdir(exist_ok=True)
-    dump = data_dir / "etymyriad-data.jsonl"
-    dump.write_text(entries, encoding="utf-8")
+    dump = data_dir / "etymyriad-data.jsonl.zst"
+    dump.write_bytes(zstd.compress(entries.encode()))
     if fields is not None:
         datafiles.write_fields(dump, fields)
     raw = datafiles.raw_dump_path(raw_date)
@@ -533,7 +536,7 @@ class _FieldsCase(NamedTuple):
         pytest.param(
             _FieldsCase(
                 ["normalize"],
-                "data/etymyriad-data.jsonl",
+                "data/etymyriad-data.jsonl.zst",
                 field_paths() - {_UNPARSED_FIELD},
                 2,
                 _UNPARSED_FIELD,

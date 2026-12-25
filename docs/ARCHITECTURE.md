@@ -293,12 +293,12 @@ On disk, `sense` takes 856 MB, `term` 852 MB, `edge` 1,083 MB, and
 ```mermaid
 flowchart LR
     raw["kaikki.org dump<br/>(all languages)"]
-    filtered["etymyriad-data.jsonl"]
+    filtered["etymyriad-data.jsonl.zst"]
     reg["Wiktionary + Wikidata"]
     registry["registry.json"]
     raw -->|filter| filtered
     reg -->|sync-languages| registry
-    filtered -->|normalize| edges["etymyriad-edges.jsonl"]
+    filtered -->|normalize| edges["etymyriad-edges.jsonl.zst"]
     registry -.-> normalize
     edges -->|load| pg[("Postgres")]
 ```
@@ -311,7 +311,7 @@ flowchart LR
 | `filter`         | full dump (`.gz` ok)    | trimmed JSONL                 |
 | `sync-languages` | Wiktionary and Wikidata | `languages/registry.json`     |
 | `parse`          | the dump                | nothing; prints a count       |
-| `normalize`      | the dump                | `etymyriad-edges.jsonl`       |
+| `normalize`      | the dump                | `etymyriad-edges.jsonl.zst`   |
 | `load`           | the edge file           | Postgres                      |
 | `crosscheck`     | edge file, Wiktionary   | stdout: edges the graph lacks |
 | `all`            | the dump                | normalize if stale, then load |
@@ -334,8 +334,9 @@ the date off kaikki.org's download page and exit if the page names none. A dump
 kaikki.org publishes after you download changes nothing until you fetch it.
 `load` logs the date it cites.
 
-Every reader takes `data/etymyriad-data.jsonl`, the one file `filter` writes,
-so none can skip the language scope that only `filter` applies. Paths resolve
+Every reader takes `data/etymyriad-data.jsonl.zst`, the one file `filter`
+writes, so none can skip the language scope that only `filter` applies. Paths
+resolve
 against the repo's `data/` directory, never the working directory. With no dump
 at all, `load` reads the edge file as it is.
 
@@ -373,7 +374,7 @@ normalize's `WiktextractEntry` Struct, at every depth: it decodes each line
 into the Struct and encodes it back out. That drops most of each entry,
 including Wiktextract's `expansion` text, so research on an unread field
 reads the raw `.gz`. Each run replaces
-`data/etymyriad-data.jsonl`, staged under `.tmp` and renamed into place when
+`data/etymyriad-data.jsonl.zst`, staged under `.tmp` and renamed into place when
 done.
 
 Beside each output, `filter` writes `<name>.fields.json`, the field paths it
@@ -386,8 +387,9 @@ write a sidecar for fields it no longer holds.
 
 ### Normalize
 
-Normalize streams the dump once and replaces `data/etymyriad-edges.jsonl`,
+Normalize streams the dump once and replaces `data/etymyriad-edges.jsonl.zst`,
 staged the same way. `all` reuses the file until the dump is newer.
+Both JSONL files are zstd-compressed at level 1.
 
 - Each line is decoded once, straight into a msgspec Struct that skips the
   fields normalize does not read. An entry with no `word` or `lang_code`, or a

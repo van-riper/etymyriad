@@ -46,6 +46,9 @@ INDEX_BUILD_MAINTENANCE_WORK_MEM = "1GB"
 PROGRESS_LOG_INTERVAL = 100_000
 UNMAPPED_LOG_LIMIT = 30
 
+# The data and edge files are rebuilt often, so speed beats size.
+ZSTD_LEVEL = 1
+
 
 def redact_dsn(dsn: str) -> str:
     """Mask the password in a connection string for safe logging.
